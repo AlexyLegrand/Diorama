@@ -19,7 +19,11 @@ void ui_unload_hud(void);
 
 void ui_draw_lives(int lives);
 
-void ui_draw_collectible_slots(int count, const bool owned[]);
+void ui_draw_collectible_slots(int count, const bool owned[], const float pop_ages[]);
+
+void ui_draw_level_card(const char *text, float alpha);
+
+void ui_menu_restart_animation(void);
 
 void ui_draw_map_counters(int seeds, int collectibles);
 

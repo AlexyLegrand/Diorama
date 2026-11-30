@@ -9,6 +9,8 @@
 #include "core/progress.h"
 #include "core/i18n.h"
 #include <string.h>
+#include <stdlib.h>
+#include <stdint.h>
 
 typedef struct {
     int x;
@@ -50,7 +52,7 @@ static Pos start_of(const Level *level)
 static void test_level_1(void)
 {
     Level level;
-    assert(level_load(&level, "levels/world_1/level_1.txt"));
+    assert(level_load(&level, "tests/levels/mechanics_1.txt"));
     Pos pos = walk(&level, start_of(&level), "WWNNNEE");
     assert(pos.x == 2 && pos.y == 1 && pos.z == 1);
     pos = walk(&level, pos, "S");
@@ -65,7 +67,7 @@ static void test_level_1(void)
 static void test_level_2(void)
 {
     Level level;
-    assert(level_load(&level, "levels/world_1/level_2.txt"));
+    assert(level_load(&level, "tests/levels/mechanics_2.txt"));
     Pos pos = walk(&level, start_of(&level), "EN");
     assert(pos.x == 3 && pos.y == 2 && pos.z == 2);
     pos = walk(&level, pos, "NWSE");
@@ -78,7 +80,7 @@ static void test_level_2(void)
 static void test_level_3(void)
 {
     Level level;
-    assert(level_load(&level, "levels/world_1/level_3.txt"));
+    assert(level_load(&level, "tests/levels/mechanics_3.txt"));
     Pos pos = walk(&level, start_of(&level), "NNNNES");
     assert(pos.x == 1 && pos.y == 1 && pos.z == 1);
     assert(level.cells[1][1][2].type == BLOCK_CRATE);
@@ -90,7 +92,7 @@ static void test_level_3(void)
     assert(level.cells[pos.y][pos.x][pos.z].type == BLOCK_STAR);
 
     Level trap;
-    assert(level_load(&trap, "levels/world_1/level_3.txt"));
+    assert(level_load(&trap, "tests/levels/mechanics_3.txt"));
     pos = walk(&trap, start_of(&trap), "NNNE");
     assert(trap.cells[0][2][1].type == BLOCK_CRATE);
     pos = walk(&trap, pos, "E");
@@ -101,7 +103,7 @@ static void test_level_3(void)
 static void test_level_4(void)
 {
     Level level;
-    assert(level_load(&level, "levels/world_1/level_4.txt"));
+    assert(level_load(&level, "tests/levels/mechanics_4.txt"));
     Pos pos = walk(&level, start_of(&level), "NNN");
     assert(pos.x == 0 && pos.y == 1 && pos.z == 1);
     MovePath path;
@@ -334,6 +336,231 @@ static void test_progress_counters(void)
     assert(!progress_is_new(&progress));
 }
 
+#define SOLVER_MAX_CRATES 8
+#define SOLVER_MAX_STATES (1 << 17)
+#define SOLVER_TABLE (1 << 19)
+
+typedef struct {
+    int x;
+    int y;
+    int z;
+    int rotations;
+    int crate_count;
+    GridPos crates[SOLVER_MAX_CRATES];
+} SolverState;
+
+typedef struct {
+    bool reached[LEVEL_MAX_HEIGHT][LEVEL_MAX_WIDTH][LEVEL_MAX_DEPTH];
+    bool star_reached;
+    int states;
+} SolverResult;
+
+static int compare_cells(const void *a, const void *b)
+{
+    const GridPos *p = a;
+    const GridPos *q = b;
+    return (p->y - q->y) * 10000 + (p->x - q->x) * 100 + (p->z - q->z);
+}
+
+static uint64_t state_hash(const SolverState *s)
+{
+    uint64_t h = 1469598103934665603ull;
+    int values[4 + 3 * SOLVER_MAX_CRATES];
+    int n = 0;
+
+    values[n++] = s->x;
+    values[n++] = s->y;
+    values[n++] = s->z;
+    values[n++] = s->rotations % 4;
+    for (int i = 0; i < s->crate_count; i++) {
+        values[n++] = s->crates[i].x;
+        values[n++] = s->crates[i].y;
+        values[n++] = s->crates[i].z;
+    }
+    for (int i = 0; i < n; i++) {
+        h = (h ^ (uint64_t)(values[i] + 1)) * 1099511628211ull;
+    }
+    return h | 1u;
+}
+
+static bool remember(uint64_t *table, uint64_t hash)
+{
+    size_t slot = (size_t)(hash % SOLVER_TABLE);
+
+    while (table[slot] != 0) {
+        if (table[slot] == hash) {
+            return false;
+        }
+        slot = (slot + 1) % SOLVER_TABLE;
+    }
+    table[slot] = hash;
+    return true;
+}
+
+static void collect_crates(const Level *level, SolverState *s)
+{
+    s->crate_count = 0;
+    for (int y = 0; y < level->height; y++) {
+        for (int x = 0; x < level->width; x++) {
+            for (int z = 0; z < level->depth; z++) {
+                if (level->cells[y][x][z].type == BLOCK_CRATE) {
+                    assert(s->crate_count < SOLVER_MAX_CRATES);
+                    s->crates[s->crate_count++] = (GridPos){ x, y, z };
+                }
+            }
+        }
+    }
+    qsort(s->crates, (size_t)s->crate_count, sizeof(GridPos), compare_cells);
+}
+
+static void build_level(const Level *base, const SolverState *s, Level *level)
+{
+    PlatformMove move;
+
+    *level = *base;
+    for (int i = 0; i < s->crate_count; i++) {
+        GridPos c = s->crates[i];
+        level->cells[c.y][c.x][c.z] = (Cell){ BLOCK_CRATE, DIR_NORTH };
+    }
+    GridPos away = { -10, -10, -10 };
+    for (int i = 0; i < s->rotations % 4; i++) {
+        platform_rotate(level, away, &move);
+    }
+}
+
+static bool facing_crank_cell(const Level *level, int x, int y, int z, Direction dir)
+{
+    static const int DX[4] = { [DIR_NORTH] = 0, [DIR_EAST] = 1, [DIR_SOUTH] = 0, [DIR_WEST] = -1 };
+    static const int DZ[4] = { [DIR_NORTH] = -1, [DIR_EAST] = 0, [DIR_SOUTH] = 1, [DIR_WEST] = 0 };
+    int cx = x + DX[dir];
+    int cz = z + DZ[dir];
+
+    if (cx < 0 || cx >= level->width || cz < 0 || cz >= level->depth) {
+        return false;
+    }
+    Cell cell = level->cells[y][cx][cz];
+    return cell.type == BLOCK_CRANK && cell.dir == (Direction)((dir + 2) % 4);
+}
+
+static void solve(const Level *start, SolverResult *result)
+{
+    Level base = *start;
+    SolverState *queue = malloc(sizeof(SolverState) * SOLVER_MAX_STATES);
+    uint64_t *table = calloc(SOLVER_TABLE, sizeof(uint64_t));
+    SolverState first = { start->start_x, start->start_y, start->start_z, 0, 0, { { 0, 0, 0 } } };
+    int head = 0;
+    int tail = 0;
+
+    assert(queue != NULL && table != NULL);
+    memset(result, 0, sizeof(*result));
+    collect_crates(start, &first);
+    for (int i = 0; i < first.crate_count; i++) {
+        GridPos c = first.crates[i];
+        base.cells[c.y][c.x][c.z] = (Cell){ BLOCK_EMPTY, DIR_NORTH };
+    }
+    remember(table, state_hash(&first));
+    queue[tail++] = first;
+    while (head < tail) {
+        SolverState s = queue[head++];
+        Level level;
+        build_level(&base, &s, &level);
+        result->reached[s.y][s.x][s.z] = true;
+        result->star_reached |= level.cells[s.y][s.x][s.z].type == BLOCK_STAR;
+        for (int d = 0; d < 4; d++) {
+            Level next = level;
+            SolverState n = s;
+            MovePath path;
+            if (movement_plan(&next, s.x, s.y, s.z, (Direction)d, &path)) {
+                movement_apply(&next, &path);
+                n.x = path.end_x;
+                n.y = path.end_y;
+                n.z = path.end_z;
+                collect_crates(&next, &n);
+            } else if (facing_crank_cell(&next, s.x, s.y, s.z, (Direction)d)) {
+                PlatformMove move;
+                GridPos player = { s.x, s.y, s.z };
+                if (!platform_rotate(&next, player, &move)) {
+                    continue;
+                }
+                n.rotations++;
+            } else {
+                continue;
+            }
+            if (remember(table, state_hash(&n))) {
+                assert(tail < SOLVER_MAX_STATES);
+                queue[tail++] = n;
+            }
+        }
+    }
+    result->states = tail;
+    free(queue);
+    free(table);
+}
+
+static void check_level_solvable(const char *path)
+{
+    Level level;
+    SolverResult result;
+
+    assert(level_load(&level, path));
+    solve(&level, &result);
+    if (!result.star_reached) {
+        fprintf(stderr, "%s: golden seed unreachable\n", path);
+    }
+    assert(result.star_reached);
+    for (int i = 0; i < level.collectible_count; i++) {
+        GridPos c = level.collectibles[i];
+        if (!result.reached[c.y][c.x][c.z]) {
+            fprintf(stderr, "%s: lotus %d at %d,%d,%d unreachable\n", path, i, c.x, c.y, c.z);
+        }
+        assert(result.reached[c.y][c.x][c.z]);
+    }
+}
+
+static void check_map_reachable(const char *path)
+{
+    Level map;
+    SolverResult result;
+
+    assert(level_load(&map, path));
+    solve(&map, &result);
+    for (int i = 0; i < map.entrance_count; i++) {
+        GridPos e = map.entrances[i];
+        if (!result.reached[e.y][e.x][e.z]) {
+            fprintf(stderr, "%s: entrance %d unreachable\n", path, i + 1);
+        }
+        assert(result.reached[e.y][e.x][e.z]);
+    }
+}
+
+static void test_solver_rejects_impossible_level(void)
+{
+    Level level;
+    SolverResult result;
+
+    assert(level_load(&level, "tests/levels/unsolvable.txt"));
+    solve(&level, &result);
+    assert(!result.star_reached);
+}
+
+static void test_every_level_is_solvable(void)
+{
+    WorldInfo worlds[WORLD_MAX];
+    int count = worlds_load(worlds, WORLD_MAX, "levels/worlds.txt");
+
+    for (int w = 0; w < count; w++) {
+        char path[WORLD_PATH_MAX];
+        Level map;
+        world_level_path(&worlds[w], WORLD_MAP, path, sizeof(path));
+        assert(level_load(&map, path));
+        check_map_reachable(path);
+        for (int i = 0; i < map.entrance_count; i++) {
+            world_level_path(&worlds[w], i, path, sizeof(path));
+            check_level_solvable(path);
+        }
+    }
+}
+
 static void test_key_rebind_swaps_conflict(void)
 {
     settings_reset_keys();
@@ -362,6 +589,8 @@ int main(void)
     test_level_size_limits();
     test_translations_are_complete();
     test_progress_counters();
+    test_solver_rejects_impossible_level();
+    test_every_level_is_solvable();
     test_key_rebind_swaps_conflict();
     printf("movement tests OK\n");
     return 0;

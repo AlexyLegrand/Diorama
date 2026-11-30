@@ -13,6 +13,9 @@
 #include "render/collectible.h"
 #include "render/dust.h"
 #include "render/postfx.h"
+#include "render/shadow.h"
+#include "render/dressing.h"
+#include "game/editor.h"
 #include "entities/player.h"
 #include "ui/ui.h"
 #include "core/i18n.h"
@@ -21,6 +24,9 @@
 static const int FPS_MARGIN = 20;
 static const int FPS_WIDTH = 100;
 static const float PAUSE_SHADE = 0.45f;
+static const float CARD_DELAY = 0.9f;
+static const float CARD_DURATION = 2.4f;
+static const float CARD_FADE = 0.45f;
 static const float TITLE_BLUR = 0.0f;
 static const float GAME_BLUR = 1.0f;
 static const float ROCKET_FLOOR_OFFSET = 0.5f;
@@ -28,6 +34,8 @@ static const float COLLECTIBLE_PHASE = 0.7f;
 static const int LOADING_FONT_SIZE = 30;
 static const int LOADING_MARGIN = 40;
 static const float LOADING_TEXT_MIN_FADE = 0.6f;
+
+static bool shadow_pass;
 
 static void draw_world(const Level *level, const Player *player, const CrankAnim *crank, bool show_player)
 {
@@ -40,6 +48,9 @@ static void draw_world(const Level *level, const Player *player, const CrankAnim
         draw_block_at(crate_position, crate);
     } else {
         level_draw(level, NULL, crank->active);
+    }
+    if (!shadow_pass) {
+        dressing_draw(level);
     }
     vegetation_draw(level);
     if (crank->active) {
@@ -82,29 +93,25 @@ static void draw_rocket(const Game *g, GridPos pad)
                 launching ? g->launch_time : 0.0f);
 }
 
-static void draw_scene(Game *g, bool in_menu, Camera3D camera)
+static void draw_objects(Game *g, bool in_menu)
 {
-    GameState scene = game_scene_state(g);
-    const Backdrop *sky = in_menu ? &g->title_sky
-                        : (scene == STATE_MAP ? &g->map_sky : &g->level_skies[g->level_index]);
-    Vector3 scene_center = in_menu ? level_center(&g->title_scene) : level_center(&g->level);
+    Vector3 scene_center = level_center(in_menu ? &g->title_scene : &g->level);
 
-    backdrop_draw_dome(scene_center);
-    backdrop_draw(sky, scene_center, camera);
     if (in_menu) {
-        player_update(&g->title_player, &g->title_scene, g->title_orbit.yaw, false);
         level_draw(&g->title_scene, NULL, false);
+        if (!shadow_pass) {
+            dressing_draw(&g->title_scene);
+        }
         vegetation_draw(&g->title_scene);
         player_draw(&g->title_player);
         if (g->state != STATE_SETTINGS) {
             title_logo_draw(scene_center);
         }
-    } else {
-        draw_world(&g->level, &g->player, &g->crank, !g->launch_done);
-        draw_collectibles(g);
-        dust_draw();
+        return;
     }
-    if (!in_menu && scene == STATE_MAP) {
+    draw_world(&g->level, &g->player, &g->crank, !g->launch_done);
+    draw_collectibles(g);
+    if (game_scene_state(g) == STATE_MAP) {
         ui_draw_entrances(&g->level, game_completed(g));
         if (game_rocket_next(g)) {
             draw_rocket(g, g->level.portal_next);
@@ -114,6 +121,37 @@ static void draw_scene(Game *g, bool in_menu, Camera3D camera)
         if (game_rocket_prev(g)) {
             draw_rocket(g, g->level.portal_prev);
         }
+    }
+}
+
+static void draw_shadows(Game *g, bool in_menu)
+{
+    const Level *level = in_menu ? &g->title_scene : &g->level;
+    Vector3 size = { (float)level->width, (float)level->height, (float)level->depth };
+
+    shadow_begin(level_center(level), Vector3Length(size) / 2.0f);
+    shadow_pass = true;
+    draw_objects(g, in_menu);
+    shadow_pass = false;
+    shadow_end();
+    shadow_apply();
+}
+
+static void draw_scene(Game *g, bool in_menu, Camera3D camera)
+{
+    GameState scene = game_scene_state(g);
+    const Backdrop *sky = in_menu ? &g->title_sky
+                        : (scene == STATE_MAP ? &g->map_sky : &g->level_skies[g->level_index]);
+    Vector3 scene_center = in_menu ? level_center(&g->title_scene) : level_center(&g->level);
+
+    backdrop_draw_dome(scene_center);
+    backdrop_draw(sky, scene_center, camera);
+    draw_objects(g, in_menu);
+    if (!in_menu) {
+        dust_draw();
+    }
+    if (g->state == STATE_EDITOR) {
+        editor_draw_cursor(&g->editor);
     }
 }
 
@@ -137,8 +175,33 @@ static const char *portal_prompt(const Game *g)
     return TextFormat(tr(TXT_PORTAL_NEXT), world_name(&g->worlds[g->world + 1]));
 }
 
+static void draw_level_card(const Game *g)
+{
+    float age = (float)(GetTime() - g->level_card_time) - CARD_DELAY;
+
+    if (g->state != STATE_PLAYING || age < 0.0f || age > CARD_DURATION) {
+        return;
+    }
+    float alpha = fminf(1.0f, fminf(age / CARD_FADE, (CARD_DURATION - age) / CARD_FADE));
+    ui_draw_level_card(TextFormat(tr(TXT_HUD_TITLE), world_name(&g->worlds[g->world]), g->level_index + 1), alpha);
+}
+
+static void track_menu_changes(const Game *g)
+{
+    static GameState last_state = STATE_TITLE;
+
+    if (g->state != last_state) {
+        ui_menu_restart_animation();
+        last_state = g->state;
+    }
+}
+
 static void draw_overlay(const Game *g, Camera3D camera)
 {
+    if (g->state == STATE_EDITOR) {
+        editor_draw_hud(&g->editor);
+        return;
+    }
     GameState scene = game_scene_state(g);
     bool in_title = game_in_title_scene(g);
 
@@ -148,12 +211,15 @@ static void draw_overlay(const Game *g, Camera3D camera)
         ui_draw_map_counters(g->progress.seeds, g->progress.collectibles);
     } else if (!in_title) {
         bool owned[LEVEL_MAX_COLLECTIBLES];
+        float pop_ages[LEVEL_MAX_COLLECTIBLES];
         for (int i = 0; i < g->level.collectible_count; i++) {
             owned[i] = progress_has_collectible(&g->progress, g->world, g->level_index, i);
+            pop_ages[i] = game_collectible_taken(g, i) ? (float)(GetTime() - g->collect_times[i]) : -1.0f;
         }
         hud_draw(world_name(&g->worlds[g->world]), g->level_index);
         ui_draw_lives(g->lives);
-        ui_draw_collectible_slots(g->level.collectible_count, owned);
+        ui_draw_collectible_slots(g->level.collectible_count, owned, pop_ages);
+        draw_level_card(g);
     }
     if (!in_title && scene != g->state) {
         DrawRectangle(0, 0, GetScreenWidth(), GetScreenHeight(), Fade(BLACK, PAUSE_SHADE));
@@ -189,7 +255,9 @@ void game_draw(Game *g)
     Camera3D camera = orbit_camera_to_raylib(in_menu ? &g->title_orbit : &g->orbit);
 
     lighting_update(camera.position);
+    lighting_set_level(in_menu ? &g->title_scene : &g->level);
     BeginDrawing();
+    draw_shadows(g, in_menu);
     postfx_set_blur(in_menu ? TITLE_BLUR : GAME_BLUR);
     postfx_begin();
     sky_draw_background();
@@ -199,6 +267,7 @@ void game_draw(Game *g)
     sky_draw_vignette();
     postfx_end();
     game_apply_menu_anchor(g);
+    track_menu_changes(g);
     draw_overlay(g, camera);
     draw_transition(g);
     EndDrawing();

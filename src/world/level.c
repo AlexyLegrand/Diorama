@@ -124,7 +124,7 @@ static bool parse_row(Level *level, const char *row, int length, int y, int z, b
     return true;
 }
 
-static bool parse_level(Level *level, const char *text, const char *path)
+bool level_parse(Level *level, const char *text, const char *path)
 {
     int y = 0;
     int z = 0;
@@ -186,7 +186,7 @@ bool level_load(Level *level, const char *path)
     if (text == NULL) {
         return false;
     }
-    bool ok = parse_level(level, text, path);
+    bool ok = level_parse(level, text, path);
     UnloadFileText(text);
     return ok;
 }

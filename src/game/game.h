@@ -9,6 +9,7 @@
 #include "render/backdrop.h"
 #include "core/progress.h"
 #include "game/world.h"
+#include "game/editor.h"
 
 typedef enum {
     STATE_TITLE,
@@ -17,7 +18,8 @@ typedef enum {
     STATE_PLAYING,
     STATE_WON,
     STATE_PAUSED,
-    STATE_CONFIRM_NEW
+    STATE_CONFIRM_NEW,
+    STATE_EDITOR
 } GameState;
 
 typedef enum {
@@ -67,6 +69,11 @@ typedef struct {
     unsigned int level_collected;
     double collect_times[LEVEL_MAX_COLLECTIBLES];
     int lives;
+    double level_card_time;
+    float bird_timer;
+    float camera_distance;
+    Editor editor;
+    GameState editor_return;
     TransitionPhase transition;
     float transition_time;
     GameState next_state;
@@ -81,6 +88,8 @@ void game_update(Game *g);
 void game_draw(Game *g);
 
 void game_unload(Game *g);
+
+bool game_start_level(Game *g, int world, int level);
 
 float game_fade(const Game *g);
 

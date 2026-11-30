@@ -22,6 +22,8 @@ SRC     = $(SRC_DIR)/main.c \
           $(SRC_DIR)/render/crystal_hue.c \
           $(SRC_DIR)/render/dust.c \
           $(SRC_DIR)/render/postfx.c \
+          $(SRC_DIR)/render/shadow.c \
+          $(SRC_DIR)/render/dressing.c \
           $(SRC_DIR)/entities/player.c \
           $(SRC_DIR)/entities/crank.c \
           $(SRC_DIR)/ui/ui.c \
@@ -29,6 +31,7 @@ SRC     = $(SRC_DIR)/main.c \
           $(SRC_DIR)/game/game.c \
           $(SRC_DIR)/game/game_draw.c \
           $(SRC_DIR)/game/game_menu.c \
+          $(SRC_DIR)/game/editor.c \
           $(SRC_DIR)/game/world.c \
           $(SRC_DIR)/core/progress.c \
           $(SRC_DIR)/core/sfx.c \

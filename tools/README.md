@@ -20,7 +20,9 @@ uv run tools/play.py "key Return" "wait 3.5" "shot map" "hold z 0.8" "burst walk
 | `shot NAME` | Save one screenshot `NAME.png` |
 | `burst NAME COUNT DELAY` | Save `COUNT` screenshots, `DELAY` seconds apart, to judge a movement |
 
-Options: `--out DIR` (screenshot folder), `--start SECONDS` (wait after the window appears, default 4).
+Options: `--level WORLD LEVEL` (start directly in a level, e.g. `--level 1 2`), `--out DIR` (screenshot folder), `--start SECONDS` (wait after the window appears, default 4),
+`--keep-settings` (use your `settings.dat`; by default the game runs with default settings, windowed and in French,
+because screenshots do not work in fullscreen).
 Movement keys are physical positions: on AZERTY, forward is `z`.
 Do not type in other windows while it runs: key presses go to the focused window.
 

@@ -1,3 +1,5 @@
+#include <stdlib.h>
+#include <string.h>
 #include "raylib.h"
 #include "core/settings.h"
 #include "game/game.h"
@@ -19,11 +21,11 @@ static void set_window_icon(void)
     }
 }
 
-int main(void)
+int main(int argc, char **argv)
 {
     static Game game;
 
-    SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_MSAA_4X_HINT);
+    SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT);
     InitWindow(WINDOW_WIDTH, WINDOW_HEIGHT, "Diorama");
     SetWindowMinSize(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT);
     set_window_icon();
@@ -35,6 +37,10 @@ int main(void)
         CloseAudioDevice();
         CloseWindow();
         return 1;
+    }
+    if (argc == 4 && strcmp(argv[1], "--level") == 0
+        && !game_start_level(&game, atoi(argv[2]) - 1, atoi(argv[3]) - 1)) {
+        TraceLog(LOG_WARNING, "MAIN: level %s-%s not found", argv[2], argv[3]);
     }
     while (!WindowShouldClose() && !game.quit) {
         game_update(&game);

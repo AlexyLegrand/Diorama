@@ -108,12 +108,17 @@ def main():
     parser = argparse.ArgumentParser(description="Drive Diorama with key presses and capture screenshots.")
     parser.add_argument("--out", default="tools/out", help="folder for screenshots")
     parser.add_argument("--start", type=float, default=4.0, help="seconds to wait after the window appears")
+    parser.add_argument("--level", nargs=2, metavar=("WORLD", "LEVEL"), help="start directly in a level (1-based)")
+    parser.add_argument("--keep-settings", action="store_true", help="use your settings.dat (fullscreen breaks captures)")
     parser.add_argument("steps", nargs="+")
     args = parser.parse_args()
 
     os.makedirs(args.out, exist_ok=True)
     saved = backup_saves()
-    game = subprocess.Popen(["./diorama"], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    if not args.keep_settings and os.path.exists("settings.dat"):
+        os.remove("settings.dat")
+    command = ["./diorama"] + (["--level"] + args.level if args.level else [])
+    game = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         dpy = display.Display()
         window = wait_for_window(dpy, game.pid)

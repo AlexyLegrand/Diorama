@@ -57,6 +57,8 @@ typedef struct {
 
 bool level_load(Level *level, const char *path);
 
+bool level_parse(Level *level, const char *text, const char *name);
+
 Vector3 level_center(const Level *level);
 
 void level_draw(const Level *level, const GridPos *hidden, bool hide_platforms);

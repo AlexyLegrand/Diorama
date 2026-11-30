@@ -26,12 +26,14 @@ typedef enum {
     SFX_UI_UNLOCK,
     SFX_ROCKET_LAUNCH,
     SFX_COLLECTIBLE,
+    SFX_BIRD,
     SFX_COUNT
 } Sfx;
 
 typedef enum {
     SFX_LOOP_CRATE,
     SFX_LOOP_PLATFORM,
+    SFX_LOOP_SEED,
     SFX_LOOP_COUNT
 } SfxLoop;
 
@@ -41,6 +43,6 @@ void sfx_unload(void);
 
 void sfx_play(Sfx sfx);
 
-void sfx_loop(SfxLoop loop, bool active);
+void sfx_loop(SfxLoop loop, float target);
 
 #endif

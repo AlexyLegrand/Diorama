@@ -1,7 +1,13 @@
 #ifndef LIGHTING_H
 #define LIGHTING_H
 
+#include <stdbool.h>
 #include "raylib.h"
+#include "raymath.h"
+#include "world/level.h"
+
+#define OCCUPANCY_TEXTURE_SLOT 9
+#define SHADOW_TEXTURE_SLOT 10
 
 void lighting_load(void);
 
@@ -10,5 +16,15 @@ void lighting_unload(void);
 void lighting_apply(Model *model);
 
 void lighting_update(Vector3 camera_position);
+
+Vector3 lighting_sun_direction(void);
+
+void lighting_set_level(const Level *level);
+
+void lighting_set_detail(bool enabled);
+
+void lighting_set_depth_only(bool enabled);
+
+void lighting_set_shadow(bool enabled, Matrix light_vp, unsigned int shadow_texture, int shadow_size);
 
 #endif

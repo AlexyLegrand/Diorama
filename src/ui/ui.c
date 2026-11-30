@@ -1,6 +1,7 @@
 #include <math.h>
 #include <stdio.h>
 #include "raylib.h"
+#include "rlgl.h"
 #include "ui/ui.h"
 #include "core/settings.h"
 #include "core/sfx.h"
@@ -59,6 +60,12 @@ static const int MAP_ICON_SIZE = 40;
 static const int SEED_ICON_RADIUS = 14;
 static const Color HUD_NUMBER_COLOR = { 255, 206, 60, 255 };
 static const Color HUD_OUTLINE_COLOR = { 70, 40, 10, 255 };
+static const float MENU_APPEAR_TIME = 0.22f;
+static const int MENU_APPEAR_OFFSET = 26;
+static const float ICON_POP_TIME = 0.35f;
+static const float ICON_POP_AMOUNT = 0.6f;
+static const int CARD_SIZE = 64;
+static const float CARD_HEIGHT = 0.3f;
 static const int BOTTOM_ITEM_SIZE = 30;
 static const int BOTTOM_CELL_WIDTH = 260;
 
@@ -373,10 +380,22 @@ bool ui_confirm_pressed(void)
     return IsKeyPressed(KEY_ENTER) || IsKeyPressed(KEY_SPACE);
 }
 
+static double menu_open_time = -10.0;
+
+void ui_menu_restart_animation(void)
+{
+    menu_open_time = GetTime();
+}
+
 void ui_draw_menu(const char *title, const char *const labels[], int count, int selected, const char *hint)
 {
     MenuLayout m = menu_layout(count);
     float pulse = sinf((float)GetTime() * PULSE_SPEED) * (PULSE_AMOUNT * ui_scale());
+    float appear = fminf(1.0f, (float)(GetTime() - menu_open_time) / MENU_APPEAR_TIME);
+    float eased = 1.0f - (1.0f - appear) * (1.0f - appear) * (1.0f - appear);
+
+    rlPushMatrix();
+    rlTranslatef(0.0f, (1.0f - eased) * ui_px(MENU_APPEAR_OFFSET), 0.0f);
 
     if (title != NULL) {
         draw_centered(title, ui_px(TITLE_Y), ui_px(TITLE_SIZE), GOLD);
@@ -394,6 +413,8 @@ void ui_draw_menu(const char *title, const char *const labels[], int count, int 
         DrawRectangleRounded(bar, PANEL_ROUNDNESS * 2, PANEL_SEGMENTS, FOCUS_COLOR);
         ui_text(labels[i], center_x - ui_measure(labels[i], m.item_size) / 2, item_y, m.item_size, FOCUS_TEXT);
     }
+    rlDrawRenderBatchActive();
+    rlPopMatrix();
     draw_centered(hint, GetScreenHeight() - ui_px(HUD_MARGIN) - ui_px(HINT_SIZE), ui_px(HINT_SIZE), HINT_COLOR);
 }
 
@@ -565,15 +586,34 @@ static void draw_icon(bool full, int x, int y, int size)
     DrawCircleV(center, size / 3.0f, full ? SKYBLUE : Fade(WHITE, 0.4f));
 }
 
-void ui_draw_collectible_slots(int count, const bool owned[])
+void ui_draw_collectible_slots(int count, const bool owned[], const float pop_ages[])
 {
     int size = ui_px(ICON_SIZE);
     int x = ui_px(HUD_MARGIN);
     int y = portrait_bottom() + ui_px(ICON_GAP);
 
     for (int i = 0; i < count; i++) {
-        draw_icon(owned[i], x + i * (size + ui_px(ICON_GAP)), y, size);
+        float age = pop_ages[i];
+        float pop = (age >= 0.0f && age < ICON_POP_TIME) ? sinf(PI * age / ICON_POP_TIME) * ICON_POP_AMOUNT : 0.0f;
+        int scaled = (int)(size * (1.0f + pop));
+        int offset = (scaled - size) / 2;
+        draw_icon(owned[i], x + i * (size + ui_px(ICON_GAP)) - offset, y - offset, scaled);
     }
+}
+
+void ui_draw_level_card(const char *text, float alpha)
+{
+    int size = ui_px(CARD_SIZE);
+    int outline = ui_px(HUD_NUMBER_OUTLINE) + 1;
+    int x = GetScreenWidth() / 2 - ui_measure(text, size) / 2;
+    int y = (int)(GetScreenHeight() * CARD_HEIGHT);
+
+    for (int dx = -outline; dx <= outline; dx += outline) {
+        for (int dy = -outline; dy <= outline; dy += outline) {
+            ui_text(text, x + dx, y + dy, size, Fade(HUD_OUTLINE_COLOR, alpha));
+        }
+    }
+    ui_text(text, x, y, size, Fade(HUD_NUMBER_COLOR, alpha));
 }
 
 void ui_draw_map_counters(int seeds, int collectibles)

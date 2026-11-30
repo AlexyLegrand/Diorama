@@ -2,17 +2,21 @@
 #include "rlgl.h"
 #include "render/sky.h"
 
-static const Color SKY_TOP = { 92, 150, 222, 255 };
-static const Color SKY_HORIZON = { 214, 234, 250, 255 };
-static const Color VIGNETTE_EDGE = { 10, 20, 40, 70 };
-static const Color VIGNETTE_CLEAR = { 10, 20, 40, 0 };
+static const Color SKY_TOP = { 86, 136, 214, 255 };
+static const Color SKY_MIDDLE = { 168, 202, 238, 255 };
+static const Color SKY_HORIZON = { 247, 227, 204, 255 };
+static const float SKY_MIDDLE_HEIGHT = 0.55f;
+static const Color VIGNETTE_EDGE = { 40, 20, 30, 70 };
+static const Color VIGNETTE_CLEAR = { 40, 20, 30, 0 };
 static const float VIGNETTE_SIZE = 0.18f;
 
 void sky_draw_background(void)
 {
     ClearBackground(SKY_HORIZON);
     rlDisableDepthMask();
-    DrawRectangleGradientV(0, 0, GetScreenWidth(), GetScreenHeight(), SKY_TOP, SKY_HORIZON);
+    int middle = (int)(GetScreenHeight() * SKY_MIDDLE_HEIGHT);
+    DrawRectangleGradientV(0, 0, GetScreenWidth(), middle, SKY_TOP, SKY_MIDDLE);
+    DrawRectangleGradientV(0, middle, GetScreenWidth(), GetScreenHeight() - middle, SKY_MIDDLE, SKY_HORIZON);
     rlDrawRenderBatchActive();
     rlEnableDepthMask();
 }

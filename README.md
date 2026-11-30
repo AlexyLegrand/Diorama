@@ -46,6 +46,7 @@ Run the game from the project root (it loads `levels/` and `assets/` with relati
 | Navigate menus | Arrow keys | Hover |
 | Confirm / enter a level | Enter or Space | Left click (menus) |
 | Pause / back | Escape | Right click (settings) |
+| Level editor (in a level or on the map) | F2 | |
 
 Settings (saved to `settings.dat`; game progress goes to `progress.dat`): language (French or English), music volume, sound effects volume, fullscreen, FPS counter, mouse on/off in menus,
 and rebindable movement and restart keys.
@@ -74,6 +75,23 @@ tests/        unit tests and test levels
 tools/        game driving, Blender export and model inspection (see tools/README.md)
 docs/         references (screenshots and notes from other games)
 ```
+
+## Level editor
+
+Press **F2** in a level or on a world map to edit it in place:
+
+| Action | Key |
+|---|---|
+| Move the cursor | Walk keys (relative to the camera), PageUp / PageDown for the floor |
+| Pick a tile | Tab / Shift+Tab |
+| Place / erase | Space / Backspace |
+| Rotate stairs and ladders, change an entrance number | R |
+| Resize width / depth / height | F5 F6 / F7 F8 / F9 F10 |
+| Save to the level file | Ctrl+S |
+| Play the edited level | F2 or Escape |
+
+`make test` runs a solver on every level: the golden seed, every lotus and every map entrance must be reachable.
+To open a level directly: `./diorama --level WORLD LEVEL` (for example `./diorama --level 1 2`).
 
 ## Languages
 

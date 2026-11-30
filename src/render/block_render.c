@@ -210,7 +210,9 @@ void draw_block_at(Vector3 center, Cell cell)
 
     switch (cell.type) {
     case BLOCK_GROUND:
+        lighting_set_detail(true);
         draw_model(block_models[cell.type], center, 0.0f, 1.0f, WHITE);
+        lighting_set_detail(false);
         break;
     case BLOCK_CRATE:
         draw_model(block_models[cell.type], center, 0.0f, 1.0f, WHITE);
@@ -224,7 +226,9 @@ void draw_block_at(Vector3 center, Cell cell)
         draw_model(block_models[cell.type], center, 0.0f, 1.0f, WHITE);
         break;
     case BLOCK_PLATFORM:
+        lighting_set_detail(true);
         draw_model(block_models[BLOCK_GROUND], center, 0.0f, 1.0f, BLOCK_INFO[cell.type].color);
+        lighting_set_detail(false);
         break;
     case BLOCK_CRANK:
         draw_model(block_models[cell.type], center, crank_model_angle(cell.dir), CRANK_SCALE, WHITE);

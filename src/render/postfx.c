@@ -15,6 +15,9 @@ static const char *FRAGMENT_SHADER =
     "uniform float contrast;\n"
     "uniform vec3 shadowTint;\n"
     "uniform vec3 highlightTint;\n"
+    "uniform float bloomThreshold;\n"
+    "uniform float bloomIntensity;\n"
+    "uniform float bloomRadius;\n"
     "out vec4 finalColor;\n"
     "const vec3 LUMA = vec3(0.299, 0.587, 0.114);\n"
     "const vec2 DISC[12] = vec2[](\n"
@@ -54,6 +57,12 @@ static const char *FRAGMENT_SHADER =
     "        }\n"
     "        color = sum / 13.0;\n"
     "    }\n"
+    "    vec3 glow = vec3(0.0);\n"
+    "    for (int i = 0; i < 12; i += 2) {\n"
+    "        glow += max(sampleColor(uv + DISC[i] * bloomRadius * px) - bloomThreshold, 0.0);\n"
+    "        glow += 0.6 * max(sampleColor(uv + DISC[i + 1] * bloomRadius * 2.5 * px) - bloomThreshold, 0.0);\n"
+    "    }\n"
+    "    color += glow / 6.0 * bloomIntensity;\n"
     "    float luma = dot(color, LUMA);\n"
     "    color = mix(vec3(luma), color, saturation);\n"
     "    color = (color - 0.5) * contrast + 0.5;\n"
@@ -70,6 +79,9 @@ static const float SATURATION = 1.12f;
 static const float CONTRAST = 1.06f;
 static const Vector3 SHADOW_TINT = { 0.95f, 0.96f, 1.05f };
 static const Vector3 HIGHLIGHT_TINT = { 1.05f, 1.01f, 0.94f };
+static const float BLOOM_THRESHOLD = 0.78f;
+static const float BLOOM_INTENSITY = 0.55f;
+static const float BLOOM_RADIUS_PIXELS = 6.0f;
 
 static Shader shader;
 static RenderTexture2D target;
@@ -77,6 +89,7 @@ static bool ready;
 static float blur_strength = 1.0f;
 static int loc_resolution;
 static int loc_max_blur;
+static int loc_bloom_radius;
 
 static void set_float(const char *name, float value)
 {
@@ -113,6 +126,9 @@ void postfx_load(void)
     }
     loc_resolution = GetShaderLocation(shader, "resolution");
     loc_max_blur = GetShaderLocation(shader, "maxBlur");
+    loc_bloom_radius = GetShaderLocation(shader, "bloomRadius");
+    set_float("bloomThreshold", BLOOM_THRESHOLD);
+    set_float("bloomIntensity", BLOOM_INTENSITY);
     set_float("focusCenter", FOCUS_CENTER);
     set_float("focusWidth", FOCUS_WIDTH);
     set_float("focusFalloff", FOCUS_FALLOFF);
@@ -156,6 +172,8 @@ void postfx_end(void)
     float max_blur = MAX_BLUR_PIXELS * (resolution.y / REFERENCE_HEIGHT) * blur_strength;
     SetShaderValue(shader, loc_resolution, &resolution, SHADER_UNIFORM_VEC2);
     SetShaderValue(shader, loc_max_blur, &max_blur, SHADER_UNIFORM_FLOAT);
+    float bloom_radius = BLOOM_RADIUS_PIXELS * (resolution.y / REFERENCE_HEIGHT);
+    SetShaderValue(shader, loc_bloom_radius, &bloom_radius, SHADER_UNIFORM_FLOAT);
     Rectangle source = { 0.0f, 0.0f, resolution.x, -resolution.y };
     BeginShaderMode(shader);
     DrawTextureRec(target.texture, source, (Vector2){ 0.0f, 0.0f }, WHITE);

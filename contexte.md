@@ -86,10 +86,13 @@ Les mondes sont listés dans `levels/worlds.txt`, un dossier par monde.
 
 | Niveau | Mécanique principale |
 |---|---|
-| Niveau 1 | Échelle : grimper sur un pilier pour atteindre la graine |
-| Niveau 2 | Escalier et échelle combinés |
-| Niveau 3 | Caisse à pousser dans un trou pour faire un pont |
-| Niveau 4 | Manivelle qui fait pivoter une plateforme pour créer un pont |
+| Niveau 1 | Échelles : une terrasse puis une tour ; lotus secret derrière un petit bloc (échelle cachée côté nord) |
+| Niveau 2 | Escaliers et échelle : deux terrasses superposées, pilier à échelle avec un lotus au sommet |
+| Niveau 3 | Caisse : combler le ravin pour faire un pont, puis échelle vers la terrasse de la graine |
+| Niveau 4 | Manivelle : le pont mène d'abord à une corniche isolée (lotus), puis tourné, à l'île de la graine |
+
+Chaque niveau du monde 1 contient 3 lotus. Les anciens niveaux du monde 1 sont gardés comme cas de test
+des règles de déplacement dans `tests/levels/mechanics_*.txt`.
 
 **Monde 2 « Ravins »** (les mécaniques se compliquent)
 
@@ -184,15 +187,19 @@ Tant que ces points ne sont pas résolus, on n'avance pas sur le reste du plan.
 3. Assets libres (CC0) : sources et suivi des licences (`assets/CREDITS.md`).
 4. Références : dossier `docs/references/` (captures et notes de *Captain Toad*, conférences, analyses).
 
-**Tranche verticale du monde 1**
-- **Rendu** : occlusion ambiante pré-calculée par sommet sur les blocs, vraies ombres du soleil, bloom léger,
-  lumière de contour sur Sprout et les objets, ciel de coucher de soleil plus riche.
-- **Art** (Blender) : textures sur les blocs (terre, pierre, herbe stylisée), herbe qui déborde des bords,
-  petits détails de décor.
-- **Polish** : UI animée (compteurs qui rebondissent, transitions de menus), sons superposés et ambiance par
-  monde, caméra soignée.
-- **Level design** : éditeur de niveaux dans le jeu, niveaux du monde 1 retravaillés (plusieurs étages,
-  secrets, lotus cachés).
+**Tranche verticale du monde 1 — réalisée**
+- **Rendu** : occlusion ambiante calculée dans le shader à partir des blocs voisins, vraies ombres du soleil
+  (carte d'ombres 2048), soleil de fin d'après-midi venant de la gauche de la caméra, lumière de contour, bloom,
+  ciel à trois tons, brume sur le décor lointain. 60 FPS en plein écran (V-Sync activée).
+- **Art** : grain procédural sur la terre et l'herbe des blocs, frange d'herbe générée dans Blender
+  (`assets/vegetation/grass_fringe.glb`, script `tools/make_grass_fringe.py`) sur tous les bords à l'air libre,
+  touffes d'herbe réparties automatiquement hors des cases utiles.
+- **Polish** : icône de lotus qui saute au ramassage, menus qui apparaissent en glissant, carte de titre du
+  niveau à l'entrée, carillon de ramassage synthétisé (`tools/make_chime.py`), oiseaux aléatoires, scintillement
+  de la graine qui augmente à l'approche, zoom de la caméra à la victoire.
+- **Level design** : éditeur de niveaux dans le jeu (F2), solveur automatique dans les tests (chaque graine,
+  chaque lotus et chaque entrée de carte doivent être atteignables), 4 niveaux du monde 1 refaits.
+- Lancement direct d'un niveau pour tester : `./diorama --level MONDE NIVEAU`.
 
 **Idées gardées pour plus tard**
 - Passer à Godot : écarté pour l'instant, à reconsidérer seulement si le rendu sous raylib bloque.

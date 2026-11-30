@@ -15,6 +15,8 @@
 #include "render/collectible.h"
 #include "render/dust.h"
 #include "render/postfx.h"
+#include "render/shadow.h"
+#include "render/dressing.h"
 #include "core/sfx.h"
 #include "ui/ui.h"
 #include "ui/settings_menu.h"
@@ -30,6 +32,13 @@ static const float WIND_VOLUME = 0.4f;
 static const float ROCKET_BOARD_DISTANCE = 0.7f;
 static const int LIVES_START = 3;
 static const float CAMERA_FOLLOW_WEIGHT = 0.35f;
+static const float VICTORY_FOLLOW_WEIGHT = 0.85f;
+static const float VICTORY_ZOOM = 0.65f;
+static const float FIRST_BIRD_DELAY = 6.0f;
+static const float SEED_HEARING_DISTANCE = 6.0f;
+static const float SEED_SHIMMER_VOLUME = 0.6f;
+static const int BIRD_DELAY_MIN = 8;
+static const int BIRD_DELAY_MAX = 18;
 static const float CAMERA_FOLLOW_SPEED = 3.0f;
 static const double ENTRANCE_SOUND_COOLDOWN = 0.5;
 static const float FADE_OUT_DURATION = 1.0f;
@@ -69,6 +78,7 @@ static bool start_world_level(Game *g, int level)
         return false;
     }
     g->level_collected = 0u;
+    g->camera_distance = g->orbit.distance;
     g->lives = LIVES_START;
     return true;
 }
@@ -200,11 +210,15 @@ static void collect_under_player(Game *g)
 
 static void follow_player(Game *g)
 {
+    bool won = g->state == STATE_WON;
     Vector3 center = level_center(&g->level);
-    Vector3 wanted = Vector3Lerp(center, g->player.position, CAMERA_FOLLOW_WEIGHT);
+    Vector3 wanted = Vector3Lerp(center, g->player.position, won ? VICTORY_FOLLOW_WEIGHT : CAMERA_FOLLOW_WEIGHT);
     float t = 1.0f - expf(-CAMERA_FOLLOW_SPEED * GetFrameTime());
 
     g->orbit.target = Vector3Lerp(g->orbit.target, wanted, t);
+    if (won) {
+        g->orbit.distance = Lerp(g->orbit.distance, g->camera_distance * VICTORY_ZOOM, t);
+    }
 }
 
 static void update_world(Game *g)
@@ -253,6 +267,8 @@ static void unload_assets(void)
     rocket_unload();
     collectible_unload();
     postfx_unload();
+    shadow_unload();
+    dressing_unload();
     sfx_unload();
     backdrop_assets_unload();
     vegetation_unload();
@@ -323,6 +339,8 @@ bool game_init(Game *g)
     rocket_load();
     collectible_load();
     postfx_load();
+    shadow_load();
+    dressing_load();
     sfx_load();
     vegetation_load();
     backdrop_assets_load();
@@ -352,6 +370,7 @@ bool game_init(Game *g)
     g->menu_selected = 0;
     g->settings_waiting = NOT_WAITING;
     g->menu_music = LoadMusicStream(MENU_MUSIC_PATH);
+    g->bird_timer = FIRST_BIRD_DELAY;
     g->world_music = LoadMusicStream(WORLD_MUSIC_PATH);
     g->wind = LoadMusicStream(WIND_PATH);
     g->entrance_sound_time = -ENTRANCE_SOUND_COOLDOWN;
@@ -413,6 +432,7 @@ static void apply_transition(Game *g)
     } else if (g->next_state == STATE_PLAYING) {
         if (start_world_level(g, g->next_level)) {
             g->level_index = g->next_level;
+            g->level_card_time = GetTime();
             g->state = STATE_PLAYING;
         }
     } else if (g->next_state == STATE_MAP && g->state != STATE_TITLE) {
@@ -498,10 +518,16 @@ static void update_rocket_launch(Game *g)
     }
 }
 
+static void open_editor(Game *g);
+
 static void update_map(Game *g, bool back, bool confirm)
 {
     if (g->launching) {
         update_rocket_launch(g);
+        return;
+    }
+    if (IsKeyPressed(KEY_F2) && g->transition == TRANSITION_NONE) {
+        open_editor(g);
         return;
     }
     update_world(g);
@@ -531,8 +557,41 @@ static void update_map(Game *g, bool back, bool confirm)
     }
 }
 
+static void open_editor(Game *g)
+{
+    char path[WORLD_PATH_MAX];
+    int level = g->state == STATE_MAP ? WORLD_MAP : g->level_index;
+
+    world_level_path(&g->worlds[g->world], level, path, sizeof(path));
+    if (editor_open(&g->editor, path)) {
+        g->editor_return = g->state == STATE_MAP ? STATE_MAP : STATE_PLAYING;
+        g->state = STATE_EDITOR;
+    }
+}
+
+static void update_editor(Game *g)
+{
+    orbit_camera_update(&g->orbit);
+    float t = 1.0f - expf(-CAMERA_FOLLOW_SPEED * GetFrameTime());
+    g->orbit.target = Vector3Lerp(g->orbit.target, editor_cursor_position(&g->editor), t);
+    if (!editor_update(&g->editor, &g->level, orbit_camera_snapped_yaw(&g->orbit))) {
+        return;
+    }
+    player_place(&g->player, g->level.start_x, g->level.start_y, g->level.start_z);
+    g->level_collected = 0u;
+    g->lives = LIVES_START;
+    if (g->editor_return == STATE_MAP) {
+        place_rockets(g);
+    }
+    g->state = g->editor_return;
+}
+
 static void update_level(Game *g, bool back, bool confirm)
 {
+    if (g->state == STATE_PLAYING && IsKeyPressed(KEY_F2)) {
+        open_editor(g);
+        return;
+    }
     update_world(g);
     if (g->state == STATE_WON && !g->progress.completed[g->world][g->level_index]) {
         progress_complete_level(&g->progress, g->world, g->level_index);
@@ -601,6 +660,9 @@ GameState game_scene_state(const Game *g)
     if (g->state == STATE_PAUSED || (g->state == STATE_SETTINGS && g->settings_return == STATE_PAUSED)) {
         return g->paused_from;
     }
+    if (g->state == STATE_EDITOR) {
+        return g->editor_return;
+    }
     return g->state;
 }
 
@@ -618,6 +680,37 @@ static void play_music_while(Music music, bool active, float volume)
     UpdateMusicStream(music);
 }
 
+static float seed_shimmer(const Game *g)
+{
+    if (g->state != STATE_PLAYING) {
+        return 0.0f;
+    }
+    for (int y = 0; y < g->level.height; y++) {
+        for (int x = 0; x < g->level.width; x++) {
+            for (int z = 0; z < g->level.depth; z++) {
+                if (g->level.cells[y][x][z].type != BLOCK_STAR) {
+                    continue;
+                }
+                float distance = Vector3Distance(g->player.position, (Vector3){ (float)x, (float)y, (float)z });
+                return fmaxf(0.0f, 1.0f - distance / SEED_HEARING_DISTANCE) * SEED_SHIMMER_VOLUME;
+            }
+        }
+    }
+    return 0.0f;
+}
+
+static void play_birds(Game *g, bool in_world)
+{
+    if (!in_world) {
+        return;
+    }
+    g->bird_timer -= GetFrameTime();
+    if (g->bird_timer <= 0.0f) {
+        sfx_play(SFX_BIRD);
+        g->bird_timer = (float)GetRandomValue(BIRD_DELAY_MIN, BIRD_DELAY_MAX);
+    }
+}
+
 static void update_music(Game *g)
 {
     float fade = 1.0f - game_fade(g);
@@ -629,8 +722,10 @@ static void update_music(Game *g)
     play_music_while(g->menu_music, in_menu, volume);
     play_music_while(g->world_music, !in_menu, volume);
     play_music_while(g->wind, !in_menu, ambience);
-    sfx_loop(SFX_LOOP_CRATE, in_world && player_pushing(&g->player));
-    sfx_loop(SFX_LOOP_PLATFORM, in_world && g->crank.active);
+    sfx_loop(SFX_LOOP_CRATE, in_world && player_pushing(&g->player) ? 1.0f : 0.0f);
+    sfx_loop(SFX_LOOP_PLATFORM, in_world && g->crank.active ? 1.0f : 0.0f);
+    sfx_loop(SFX_LOOP_SEED, in_world ? seed_shimmer(g) : 0.0f);
+    play_birds(g, in_world);
 }
 
 void game_apply_menu_anchor(const Game *g)
@@ -655,6 +750,7 @@ void game_update(Game *g)
     }
     if (game_in_title_scene(g)) {
         sway_title_camera(g);
+        player_update(&g->title_player, &g->title_scene, g->title_orbit.yaw, false);
     }
     switch (g->state) {
     case STATE_TITLE:
@@ -674,6 +770,9 @@ void game_update(Game *g)
     case STATE_WON:
         update_level(g, back, confirm);
         break;
+    case STATE_EDITOR:
+        update_editor(g);
+        break;
     }
     block_render_update();
     vegetation_update();
@@ -688,4 +787,18 @@ void game_unload(Game *g)
     unload_music(&g->world_music);
     unload_music(&g->wind);
     unload_assets();
+}
+
+bool game_start_level(Game *g, int world, int level)
+{
+    if (world < 0 || world >= g->world_count || !load_world(g, world) || level < 0 || level >= g->level_count) {
+        return false;
+    }
+    if (!start_world_level(g, level)) {
+        return false;
+    }
+    g->level_index = level;
+    g->level_card_time = GetTime();
+    g->state = STATE_PLAYING;
+    return true;
 }

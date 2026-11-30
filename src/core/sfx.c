@@ -1,3 +1,4 @@
+#include <math.h>
 #include <stdio.h>
 #include "raylib.h"
 #include "core/sfx.h"
@@ -28,12 +29,14 @@ static const char *SFX_PATHS[SFX_COUNT] = {
     [SFX_UI_RESTART]    = "assets/music/ui/restart.mp3",
     [SFX_UI_UNLOCK]     = "assets/music/ui/unlock.mp3",
     [SFX_ROCKET_LAUNCH] = "assets/music/world/rocket_launch.mp3",
-    [SFX_COLLECTIBLE]   = "assets/music/world/collectible.mp3",
+    [SFX_COLLECTIBLE]   = "assets/music/world/collectible.wav",
+    [SFX_BIRD]          = "assets/music/world/bird.mp3",
 };
 
 static const char *LOOP_PATHS[SFX_LOOP_COUNT] = {
     [SFX_LOOP_CRATE]    = "assets/music/world/crate_slide.mp3",
     [SFX_LOOP_PLATFORM] = "assets/music/world/platform_move.mp3",
+    [SFX_LOOP_SEED]     = "assets/music/world/seed_idle.mp3",
 };
 static const float LOOP_FADE_TIME = 0.15f;
 
@@ -109,11 +112,12 @@ void sfx_play(Sfx sfx)
     }
 }
 
-void sfx_loop(SfxLoop loop, bool active)
+void sfx_loop(SfxLoop loop, float target)
 {
     Music music = loops[loop];
     float step = GetFrameTime() / LOOP_FADE_TIME;
-    float level = loop_levels[loop] + (active ? step : -step);
+    float current = loop_levels[loop];
+    float level = current < target ? fminf(current + step, target) : fmaxf(current - step, target);
 
     if (!IsMusicValid(music)) {
         return;
