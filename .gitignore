@@ -22,3 +22,14 @@
 /docs/references/*.jpg
 /docs/references/*.gif
 /docs/references/*.mp4
+
+# Local AI agents and private design notes
+/.claude/
+/AGENTS.md
+/CLAUDE.md
+/contexte.md
+/question_answer.md
+
+# Unused Sprout drafts
+/assets/sprout/sprout_v2.glb
+/assets/sprout/sprout_walk_bump_preview.mp4

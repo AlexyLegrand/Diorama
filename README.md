@@ -4,9 +4,6 @@ A 3D voxel puzzle game written in C99 with [raylib](https://www.raylib.com/).
 Guide Sprout through small floating dioramas: push crates, climb stairs and ladders,
 turn cranks to move platforms, and reach the golden seed.
 
-See [contexte.md](contexte.md) (in French) for the game concept, its mechanics and what is
-available so far.
-
 ## Build and run
 
 ### Linux
