@@ -58,9 +58,13 @@ Chaque question indique la proposition faite, la réponse donnée et son statut.
 
 - **Réponse** : à garder en tête, **on verra au fur et à mesure de la création**.
 
-### Q11 — Le monde 2 actuel (« Ravins ») 🕓
+### Q11 — Le monde 2 actuel (« Ravins ») ✅
 - **Proposé** : déplacer ses 2 niveaux (caisses et manivelle) à la fin du monde 1 et réserver le monde 2 à la glace.
 - **Réponse** : le monde 2 est **en création**, il n'y a **rien de concret** pour l'instant.
+- **Décision** (cahier des charges `docs/specs/world-2-ice.md`) : le monde 2 devient **Banquise** (glace). Les brouillons
+  « Ravins » sont supprimés ; seules leurs idées de caisse et de manivelle sont reprises dans les niveaux 4 et 7.
+  Sprout s'arrête au bord de la glace, les caisses tombent. Neige qui tombe en permanence, sans option.
+  On garde les 2 musiques : le monde tire son identité des sons de glissade et des pas dans la neige.
 
 ### Q5 — Fin du jeu ✅
 - **Proposé** : une scène où Sprout plante les graines dorées récoltées, puis les crédits.
@@ -107,11 +111,11 @@ Chaque question indique la proposition faite, la réponse donnée et son statut.
 - **Proposé** : builds Windows et Linux uniquement, macOS plus tard si quelqu'un peut le compiler.
 - **Réponse** : à voir dans le futur
 
-### Q12 — Production des visuels par thème ❓
+### Q12 — Production des visuels par thème ✅
 - **Proposé** : un dossier de modèles `.glb` par thème (par exemple `assets/themes/ice/block.glb`), avec les mêmes
   noms de fichiers d'un thème à l'autre. Le jeu charge le bon jeu de modèles selon le monde, et reprend
   le modèle de la Prairie s'il en manque un.
-- **Réponse** : —
+- **Réponse** : On peut créer un dossier par monde avec ces assets à l'intérieur.
 
 ---
 

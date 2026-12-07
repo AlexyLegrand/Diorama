@@ -5,7 +5,8 @@
 
 const char *glfwGetKeyName(int key, int scancode);
 
-#define SETTINGS_VERSION 5
+#define SETTINGS_VERSION 6
+#define SETTINGS_VERSION_NO_SHAKE 5
 #define SETTINGS_VERSION_NO_LANGUAGE 4
 #define SETTINGS_VERSION_ONE_VOLUME 3
 #define SETTINGS_VERSION_NO_MOUSE 2
@@ -36,7 +37,19 @@ typedef struct {
     int keys[ACTION_COUNT];
     bool mouse;
     int language;
+    bool camera_shake;
 } Settings;
+
+/* Layout of settings.dat before the camera shake option (version 5). */
+typedef struct {
+    int version;
+    float volumes[VOLUME_COUNT];
+    bool fullscreen;
+    bool show_fps;
+    int keys[ACTION_COUNT];
+    bool mouse;
+    int language;
+} SettingsNoShake;
 
 typedef struct {
     int version;
@@ -78,6 +91,7 @@ static void reset_defaults(void)
     memcpy(_settings.keys, DEFAULT_KEYS, sizeof(_settings.keys));
     _settings.mouse = true;
     _settings.language = LANG_FR;
+    _settings.camera_shake = true;
 }
 
 static bool is_valid(const Settings *s)
@@ -129,6 +143,15 @@ void settings_load(void)
         memcpy(&migrated, data, sizeof(SettingsNoLanguage));
         migrated.version = SETTINGS_VERSION;
         migrated.language = LANG_FR;
+        if (is_valid(&migrated)) {
+            _settings = migrated;
+        }
+    } else if (data != NULL && size == (int)sizeof(SettingsNoShake)
+               && ((const SettingsNoShake *)data)->version == SETTINGS_VERSION_NO_SHAKE) {
+        Settings migrated = _settings;
+        memcpy(&migrated, data, sizeof(SettingsNoShake));
+        migrated.version = SETTINGS_VERSION;
+        migrated.camera_shake = true;
         if (is_valid(&migrated)) {
             _settings = migrated;
         }
@@ -205,6 +228,16 @@ bool settings_mouse_enabled(void)
 void settings_toggle_mouse(void)
 {
     _settings.mouse = !_settings.mouse;
+}
+
+bool settings_camera_shake(void)
+{
+    return _settings.camera_shake;
+}
+
+void settings_toggle_camera_shake(void)
+{
+    _settings.camera_shake = !_settings.camera_shake;
 }
 
 const char *settings_action_name(Action action)

@@ -34,6 +34,7 @@ typedef enum {
     SFX_LOOP_CRATE,
     SFX_LOOP_PLATFORM,
     SFX_LOOP_SEED,
+    SFX_LOOP_ICE_SLIDE,
     SFX_LOOP_COUNT
 } SfxLoop;
 
@@ -42,6 +43,9 @@ void sfx_load(void);
 void sfx_unload(void);
 
 void sfx_play(Sfx sfx);
+
+/* Snow footsteps (step_ice_N.mp3) replace the normal ones while enabled; ignored if the files are missing. */
+void sfx_set_snow_steps(bool enabled);
 
 void sfx_loop(SfxLoop loop, float target);
 

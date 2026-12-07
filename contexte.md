@@ -72,6 +72,13 @@ plateformes (`p`) du niveau autour de leur centre. C'est le moyen de construire 
 ou de dégager un passage. La rotation est bloquée si Sprout se tient sur la plateforme
 ou si une case d'arrivée est occupée.
 
+### Glace (monde 2)
+
+Sur la glace (`i`), Sprout **glisse en ligne droite** jusqu'à un obstacle (mur, caisse, rocher), jusqu'à la première
+case qui n'est pas de la glace, ou jusqu'à la graine. Au bord du vide, il **s'arrête sans tomber**. Une glissade ne
+prend jamais un escalier ou une échelle. Les lotus sont ramassés sur chaque case traversée. Une caisse poussée sur la
+glace glisse aussi, et **tombe** si elle arrive au bord, ce qui permet de combler un trou.
+
 ### Graine dorée
 
 La graine (`*`) est l'objectif. Il suffit de s'arrêter dessus pour terminer le niveau.
@@ -94,13 +101,23 @@ Les mondes sont listés dans `levels/worlds.txt`, un dossier par monde.
 Chaque niveau du monde 1 contient 3 lotus. Les anciens niveaux du monde 1 sont gardés comme cas de test
 des règles de déplacement dans `tests/levels/mechanics_*.txt`.
 
-**Monde 2 « Ravins »** (les mécaniques se compliquent)
+**Monde 2 « Banquise »** (glace, la difficulté monte ; cahier des charges `docs/specs/world-2-ice.md`)
 
-| Niveau | Mécanique principale |
-|---|---|
-| Niveau 1 | Deux tranchées, deux caisses : aligner la première caisse avant de la pousser |
-| Niveau 2 | Tourner le pont avant de pousser la caisse dessus, sinon le niveau est bloqué |
-| Niveau 3 | Niveau de test à la taille maximale (12 × 10 × 12) : longue traversée puis grande échelle |
+| Niveau | Rôle | Idée |
+|---|---|---|
+| Niveau 1 | Introduire | Lac fermé : on glisse et on s'arrête contre un rocher |
+| Niveau 2 | Introduire | Le bord du vide sert de frein |
+| Niveau 3 | Développer | Labyrinthe de rochers, enchaîner trois glissades |
+| Niveau 4 | Développer | Une caisse poussée sur la glace devient le frein |
+| Niveau 5 | Twist | Une caisse tombe dans la crevasse et fait un pont |
+| Niveau 6 | Combiner | Glace, escaliers et échelle sur trois hauteurs |
+| Niveau 7 | Combiner | Glace et manivelle : la plateforme devient un mur |
+| Niveau 8 | Final | Grand glacier à trois paliers |
+
+Chaque niveau contient 3 lotus. Les brouillons « Ravins » ont été abandonnés.
+Visuels propres au monde dans `assets/worlds/world_2/` (blocs enneigés, congères, sapins), repli sur ceux de la Prairie
+si un fichier manque. Glace brillante, neige qui tombe, brume bleutée (lignes `fog`, `sun`, `snowfall` des `.sky`),
+sons de glissade et pas dans la neige.
 
 En plus des niveaux : une **carte** par monde, reliées par des portails, et une **scène de titre**.
 
@@ -119,6 +136,14 @@ En plus des niveaux : une **carte** par monde, reliées par des portails, et une
   pour garder le logo lisible. Le HUD et les menus restent nets.
 - Fluidité : rotation douce de Sprout, départ progressif et ralenti en fin de marche, caméra qui suit Sprout,
   poussière aux pas et à l'atterrissage, léger écrasement à l'arrivée sur un autre étage.
+- Sprout : élan avant le premier pas, demi-tour sur place, regarde autour de lui après 6 s d'attente,
+  petit saut en haut des échelles ; une touche pressée juste avant la fin d'un pas est gardée en mémoire.
+- Objets : rebond des caisses, reflet sur la manivelle, scintillement des lotus, plateforme `platform.glb`
+  qui rebondit en se posant, stalactites sous les bords des blocs du monde 2.
+- Graine dorée sur un socle (`assets/reward/seed_pedestal.glb`), plus grande, avec un rayon doré visible de loin.
+- Falaises en strates sous les îles et ciel en dégradé, réglables par niveau (lignes `strata` et `sky` du `.sky`) :
+  coucher de soleil orangé pour le monde 1, crépuscule rose-lilas pour le monde 2.
+- Niveaux des mondes 1 et 2 reconstruits en tours de 3 à 7 étages ; cartes avec entrées sur des piliers.
 - Logo 3D (`assets/logo/logo.glb`) posé au-dessus de l'île de l'écran titre, éclairé comme le décor.
 - Fusée (`assets/rocket/rocket.glb`) animée avec feu et fumée pour voyager entre les mondes ;
   Sprout a une animation dédiée pour y monter et décoller.
@@ -132,6 +157,8 @@ En plus des niveaux : une **carte** par monde, reliées par des portails, et une
 - Rotation autour du diorama par crans de 45° (flèches gauche et droite).
 - Trois inclinaisons : rasante, 45° et vue de dessus (flèches haut et bas).
 - Zoom à la molette de la souris.
+- Cadrage automatique : le niveau remplit environ 70 % de l'écran (`FRAME_FILL`).
+- Ressort sur les déplacements de caméra et légères secousses (atterrissage, caisse, victoire), désactivables.
 
 ### Audio
 
@@ -151,27 +178,31 @@ En plus des niveaux : une **carte** par monde, reliées par des portails, et une
 - Menus utilisables au clavier, et à la souris (survol, clic, clic droit pour revenir dans les paramètres).
 - Menu pause (Échap) sur la carte et dans les niveaux, avec accès aux paramètres sans quitter la partie.
 - Écran titre : Continuer / Nouvelle partie (avec confirmation) quand une sauvegarde existe.
-  Le menu titre est une rangée horizontale sous l'île (`TITLE_MENU_ANCHOR` dans `src/game/game.c`,
-  `MENU_ANCHOR_CENTER` pour revenir à l'ancien menu centré).
+  Les menus titre et confirmation sont une colonne de pilules à gauche (`MENU_ANCHOR_LEFT`), l'île décalée à droite.
+  Le menu pause affiche les lotus du niveau.
 - Fenêtre redimensionnable, interface qui s'adapte à la taille de la fenêtre, anticrénelage (MSAA 4×)
   et icône de fenêtre (`assets/logo/icon.png`).
-- Menu de victoire : Niveau suivant ou Retour à la carte.
+- Victoire : tampon « Bravo ! / Clear! » avec un court arrêt sur image, puis Niveau suivant ou Retour à la carte.
+- Pas de titre permanent : à l'entrée d'une carte ou d'un niveau, une carte de titre (plaque crème à rubans, « Niveau N » + nom du monde) apparaît ~1,8 s puis s'efface.
+- Aide des touches (jeu, carte, menus, paramètres) : touches dessinées sur une bande sombre ; une seule bande à la fois. Titres de la pause dans le même style.
+- Carte : numéros des niveaux en pastilles (dorées si terminés), remontés s'ils se chevauchent.
+- Le soleil du ciel est placé dans la vraie direction de la lumière des ombres.
+- Transition en iris (cercle qui se ferme puis s'ouvre) à la place du fondu.
 - Progression (niveaux terminés, monde en cours) sauvegardée dans `progress.dat`.
 - Paramètres sauvegardés dans `settings.dat` : langue (français ou anglais), volume de la musique, volume des effets sonores, plein écran, affichage des FPS,
-  souris activée ou non, touches de déplacement et de recommencement modifiables
+  souris activée ou non, secousses de caméra (version 6 du fichier), touches de déplacement et de recommencement modifiables
   (avec retour aux touches par défaut).
 
 ### Technique
 
 - Compilation avec `make` sous Linux et sous Windows (MSYS2 UCRT64).
-- Tests unitaires (`make test`) : déplacement, solution et pièges de chaque niveau du monde 2,
-  et vérification que chaque monde a sa carte, ses portails et ses niveaux.
+- Tests unitaires (`make test`) : déplacement, règles de la glace (`tests/levels/ice.txt`), solveur sur chaque niveau
+  (les cases traversées en glissant comptent), et vérification que chaque monde a sa carte, ses portails et ses niveaux.
 - Niveaux décrits en fichiers texte (voir le README), faciles à créer et à modifier.
 
 ## Limites actuelles et pistes
 
-- Seulement 7 niveaux sur 2 mondes. Ajouter un niveau ou un monde ne demande que des fichiers (voir le README).
-- Les thèmes des mondes se limitent au ciel : pas encore de blocs ni de végétation propres à chaque monde.
+- 12 niveaux sur 2 mondes. Ajouter un niveau ou un monde ne demande que des fichiers (voir le README).
 - La souris ne sert que dans les menus et pour le zoom : pas de clic sur la carte, ni de caméra à la souris.
 - Pas d'annulation de coup : seul « recommencer le niveau » existe.
 
@@ -224,9 +255,6 @@ Les prochaines étapes, dans l'ordre :
        en transparent ;
      - HUD : dans un niveau, « ● récoltés / total » dans la couleur du monde ; sur la carte, le total
        de graines dorées et de collectibles.
-   - **Provisoire** : le collectible est une sphère de la couleur du monde, en attendant le modèle Blender ;
-     le son `assets/music/world/collectible.mp3` est prévu mais pas encore créé (récolte silencieuse).
-   - Reste à faire : le modèle, le son, et l'utilisation des compteurs (personnalisation de Sprout, arbre).
    - **Le collectible est le lotus de cristal** (`assets/collectibles/crystal_lotus.glb`), animé (Idle en
      boucle, Collect au ramassage). Ses parties en cristal prennent la teinte du monde (vert, bleu, orange,
      violet, jaune, turquoise) ; le pollen et les feuilles gardent leurs couleurs. Un lotus déjà récupéré
@@ -239,17 +267,20 @@ Les prochaines étapes, dans l'ordre :
        recolorée selon le monde) une fois récupéré. Le titre du niveau est en haut au centre ;
      - **sur la carte du monde**, sous le nom du monde : le total de graines dorées et de lotus.
    - Sur la carte, la graine dorée utilise l'icône `assets/hud/golden_seed_icon.png`.
-   - Reste à faire : le son de ramassage (`assets/music/world/collectible.mp3`) et l'utilisation des compteurs.
+   - Son de ramassage : `assets/music/world/collectible.wav`, synthétisé par `tools/make_chime.py`, joué à chaque
+     lotus ramassé (`SFX_COLLECTIBLE`).
+   - Reste à faire : l'utilisation des compteurs (personnalisation de Sprout, arbre).
    - **Vies** : 3 vies à chaque entrée dans un niveau ; `game_lose_life()` en retire une, et à 0 le
      niveau recommence (pas de *game over*). Rien ne fait encore perdre de vie : les ennemis arriveront
      dans les prochains mondes.
-2. **Distribution**
-   - Builds Windows et Linux prêts à télécharger.
-   - Page itch.io.
-3. **Manette**
-   - Jouer et naviguer dans les menus à la manette.
-4. **Monde 2**
-   - Commencer le contenu du monde 2 : thème, mécanique et niveaux.
+2. **Monde 2 « Banquise »** : fait (glace, 8 niveaux, carte, assets, neige, sons). À ajuster après les retours
+   de jeu d'Alexy.
+3. **Donner un sens aux collectibles** : personnalisation de Sprout avec les lotus, grand arbre avec les graines.
+4. **Finition produit** : option de qualité graphique, éditeur et `--level` réservés au développement,
+   accessibilité, vrai modèle de plateforme, fusée réexportée.
+5. **Distribution** : builds Windows et Linux, page itch.io, écran de crédits, tests automatiques à chaque push.
+6. **Manette** : jouer et naviguer dans les menus à la manette.
+7. **Mondes 3 à 6**, même recette que la Banquise ; ennemis et perte de vies ; scène de fin.
 
 Reporté à plus tard : écran de crédits (le jeu n'est pas encore partagé), noms des niveaux,
 sons non utilisés (`push.mp3`, `seed_idle.mp3`, `bird.mp3`).

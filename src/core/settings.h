@@ -43,6 +43,10 @@ bool settings_mouse_enabled(void);
 
 void settings_toggle_mouse(void);
 
+bool settings_camera_shake(void);
+
+void settings_toggle_camera_shake(void);
+
 const char *settings_action_name(Action action);
 
 Language settings_language(void);

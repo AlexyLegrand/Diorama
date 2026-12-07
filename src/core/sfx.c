@@ -37,13 +37,17 @@ static const char *LOOP_PATHS[SFX_LOOP_COUNT] = {
     [SFX_LOOP_CRATE]    = "assets/music/world/crate_slide.mp3",
     [SFX_LOOP_PLATFORM] = "assets/music/world/platform_move.mp3",
     [SFX_LOOP_SEED]     = "assets/music/world/seed_idle.mp3",
+    [SFX_LOOP_ICE_SLIDE] = "assets/music/world/ice_slide.wav",
 };
 static const float LOOP_FADE_TIME = 0.15f;
 
 static Sound sounds[SFX_COUNT];
 static Music loops[SFX_LOOP_COUNT];
 static float loop_levels[SFX_LOOP_COUNT];
+static const char *SNOW_STEP_PATH = "assets/music/player/step_ice_%d.wav";
 static Sound steps[STEP_VARIANTS];
+static Sound snow_steps[STEP_VARIANTS];
+static bool snow_steps_on;
 static int last_step = -1;
 
 static Sound load_optional(const char *path)
@@ -58,6 +62,8 @@ void sfx_load(void)
     for (int i = 0; i < STEP_VARIANTS; i++) {
         snprintf(path, sizeof(path), SFX_PATHS[SFX_STEP], i + 1);
         steps[i] = load_optional(path);
+        snprintf(path, sizeof(path), SNOW_STEP_PATH, i + 1);
+        snow_steps[i] = load_optional(path);
     }
     for (int i = 0; i < SFX_COUNT; i++) {
         if (i != SFX_STEP) {
@@ -76,6 +82,9 @@ void sfx_unload(void)
         if (IsSoundValid(steps[i])) {
             UnloadSound(steps[i]);
         }
+        if (IsSoundValid(snow_steps[i])) {
+            UnloadSound(snow_steps[i]);
+        }
     }
     for (int i = 0; i < SFX_COUNT; i++) {
         if (IsSoundValid(sounds[i])) {
@@ -89,17 +98,32 @@ void sfx_unload(void)
     }
 }
 
+static bool has_variant(const Sound *set, int i)
+{
+    return IsSoundValid(set[i]);
+}
+
 static Sound *pick(Sfx sfx)
 {
     if (sfx != SFX_STEP) {
         return &sounds[sfx];
     }
+    Sound *set = snow_steps_on && has_variant(snow_steps, 0) ? snow_steps : steps;
     int step = GetRandomValue(0, STEP_VARIANTS - 2);
     if (step >= last_step) {
         step++;
     }
+    /* Variant files are numbered from 1; a set with fewer files falls back to its first one. */
+    if (!has_variant(set, step)) {
+        step = 0;
+    }
     last_step = step;
-    return &steps[step];
+    return &set[step];
+}
+
+void sfx_set_snow_steps(bool enabled)
+{
+    snow_steps_on = enabled;
 }
 
 void sfx_play(Sfx sfx)

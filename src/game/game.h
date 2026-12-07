@@ -44,6 +44,7 @@ typedef struct {
     WorldInfo worlds[WORLD_MAX];
     int world_count;
     int world;
+    char assets_world[WORLD_DIR_MAX];
     int level_count;
     Progress progress;
     int level_index;
@@ -69,9 +70,10 @@ typedef struct {
     unsigned int level_collected;
     double collect_times[LEVEL_MAX_COLLECTIBLES];
     int lives;
-    double level_card_time;
     float bird_timer;
     float camera_distance;
+    double win_time;
+    float hitstop;
     Editor editor;
     GameState editor_return;
     TransitionPhase transition;

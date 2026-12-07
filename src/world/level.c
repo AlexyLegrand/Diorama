@@ -2,6 +2,7 @@
 
 #define COLLECTIBLE_CHAR 'o'
 #include "render/block_render.h"
+#include <math.h>
 #include <string.h>
 
 static const struct {
@@ -49,6 +50,7 @@ static bool char_to_cell(char c, Cell *cell)
     case 'c': *cell = (Cell){ BLOCK_CRATE, DIR_NORTH }; return true;
     case '*': *cell = (Cell){ BLOCK_STAR, DIR_NORTH }; return true;
     case 'k': *cell = (Cell){ BLOCK_CRANK, DIR_SOUTH }; return true;
+    case 'i': *cell = (Cell){ BLOCK_ICE, DIR_NORTH }; return true;
     case 'p': *cell = (Cell){ BLOCK_PLATFORM, DIR_NORTH }; return true;
     case '^': *cell = (Cell){ BLOCK_STAIRS, DIR_NORTH }; return true;
     case '>': *cell = (Cell){ BLOCK_STAIRS, DIR_EAST }; return true;
@@ -189,6 +191,27 @@ bool level_load(Level *level, const char *path)
     bool ok = level_parse(level, text, path);
     UnloadFileText(text);
     return ok;
+}
+
+void level_bounds(const Level *level, Vector3 *min, Vector3 *max)
+{
+    *min = (Vector3){ 1e9f, 1e9f, 1e9f };
+    *max = (Vector3){ -1e9f, -1e9f, -1e9f };
+    for (int y = 0; y < level->height; y++) {
+        for (int x = 0; x < level->width; x++) {
+            for (int z = 0; z < level->depth; z++) {
+                if (level->cells[y][x][z].type == BLOCK_EMPTY) {
+                    continue;
+                }
+                *min = (Vector3){ fminf(min->x, (float)x), fminf(min->y, (float)y), fminf(min->z, (float)z) };
+                *max = (Vector3){ fmaxf(max->x, (float)x), fmaxf(max->y, (float)y), fmaxf(max->z, (float)z) };
+            }
+        }
+    }
+    if (min->x > max->x) {
+        *min = (Vector3){ 0 };
+        *max = (Vector3){ 0 };
+    }
 }
 
 Vector3 level_center(const Level *level)

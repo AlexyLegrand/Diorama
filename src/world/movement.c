@@ -114,6 +114,11 @@ static bool plan_stairs_up(const Level *level, int x, int y, int z, Direction di
     return true;
 }
 
+static bool on_ice(const Level *level, int x, int y, int z)
+{
+    return y > 0 && level->cells[y - 1][x][z].type == BLOCK_ICE;
+}
+
 static bool plan_flat(const Level *level, int x, int y, int z, Direction dir, MovePath *path)
 {
     int end_x = x + DIR_DX[dir];
@@ -121,6 +126,12 @@ static bool plan_flat(const Level *level, int x, int y, int z, Direction dir, Mo
 
     if (!can_stand(level, end_x, y, end_z)) {
         return false;
+    }
+    while (on_ice(level, end_x, y, end_z) && level->cells[y][end_x][end_z].type != BLOCK_STAR
+           && can_stand(level, end_x + DIR_DX[dir], y, end_z + DIR_DZ[dir])) {
+        end_x += DIR_DX[dir];
+        end_z += DIR_DZ[dir];
+        path->slide = true;
     }
     path_add(path, end_x, y, end_z, false, dir);
     path_end(path, end_x, y, end_z);
@@ -171,6 +182,31 @@ static bool plan_ladder_down(const Level *level, int x, int y, int z, Direction 
     return true;
 }
 
+/* Crate on ice keeps going until blocked or off the ice; over a gap it falls (rules 5-6). */
+static void slide_crate(const Level *level, MovePath *path, Direction dir)
+{
+    GridPos cur = path->crate_side;
+
+    while (on_ice(level, cur.x, cur.y, cur.z)) {
+        int nx = cur.x + DIR_DX[dir];
+        int nz = cur.z + DIR_DZ[dir];
+        if (!in_bounds(level, nx, cur.y, nz) || level->cells[cur.y][nx][nz].type != BLOCK_EMPTY) {
+            break;
+        }
+        cur = (GridPos){ nx, cur.y, nz };
+        path->crate_side = cur;
+        path->crate_to = cur;
+        if (level->cells[cur.y - 1][nx][nz].type == BLOCK_EMPTY) {
+            int landing_y = cur.y;
+            while (landing_y > 0 && level->cells[landing_y - 1][nx][nz].type == BLOCK_EMPTY) {
+                landing_y--;
+            }
+            path->crate_to.y = landing_y;
+            return;
+        }
+    }
+}
+
 static bool plan_push(const Level *level, int x, int y, int z, Direction dir, MovePath *path)
 {
     int crate_x = x + DIR_DX[dir];
@@ -198,6 +234,9 @@ static bool plan_push(const Level *level, int x, int y, int z, Direction dir, Mo
     path->crate_from = (GridPos){ crate_x, y, crate_z };
     path->crate_side = (GridPos){ side_x, y, side_z };
     path->crate_to = (GridPos){ side_x, landing_y, side_z };
+    if (landing_y == y) {
+        slide_crate(level, path, dir);
+    }
     return true;
 }
 
@@ -216,6 +255,7 @@ bool movement_plan(const Level *level, int x, int y, int z, Direction dir, MoveP
 {
     path->count = 0;
     path->push = false;
+    path->slide = false;
     if (plan_push(level, x, y, z, dir, path)) {
         return true;
     }

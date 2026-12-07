@@ -1,4 +1,5 @@
 #include "raylib.h"
+#include "raymath.h"
 #include "rlgl.h"
 #include "render/sky.h"
 
@@ -10,13 +11,22 @@ static const Color VIGNETTE_EDGE = { 40, 20, 30, 70 };
 static const Color VIGNETTE_CLEAR = { 40, 20, 30, 0 };
 static const float VIGNETTE_SIZE = 0.18f;
 
-void sky_draw_background(void)
+static Color to_color(Vector3 c)
 {
-    ClearBackground(SKY_HORIZON);
+    return (Color){ (unsigned char)(Clamp(c.x, 0.0f, 1.0f) * 255.0f + 0.5f), (unsigned char)(Clamp(c.y, 0.0f, 1.0f) * 255.0f + 0.5f),
+                    (unsigned char)(Clamp(c.z, 0.0f, 1.0f) * 255.0f + 0.5f), 255 };
+}
+
+void sky_draw_background(const Vector3 *colors)
+{
+    Color top = colors ? to_color(colors[0]) : SKY_TOP;
+    Color mid = colors ? to_color(colors[1]) : SKY_MIDDLE;
+    Color horizon = colors ? to_color(colors[2]) : SKY_HORIZON;
+    ClearBackground(horizon);
     rlDisableDepthMask();
     int middle = (int)(GetScreenHeight() * SKY_MIDDLE_HEIGHT);
-    DrawRectangleGradientV(0, 0, GetScreenWidth(), middle, SKY_TOP, SKY_MIDDLE);
-    DrawRectangleGradientV(0, middle, GetScreenWidth(), GetScreenHeight() - middle, SKY_MIDDLE, SKY_HORIZON);
+    DrawRectangleGradientV(0, 0, GetScreenWidth(), middle, top, mid);
+    DrawRectangleGradientV(0, middle, GetScreenWidth(), GetScreenHeight() - middle, mid, horizon);
     rlDrawRenderBatchActive();
     rlEnableDepthMask();
 }

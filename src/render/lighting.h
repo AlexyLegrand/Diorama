@@ -21,7 +21,27 @@ Vector3 lighting_sun_direction(void);
 
 void lighting_set_level(const Level *level);
 
+Vector3 lighting_default_fog(void);
+
+Vector3 lighting_default_sun(void);
+
+void lighting_set_palette(Vector3 fog, Vector3 sun);
+
+/* Specular + fresnel for ice; on only while drawing ice blocks. */
+void lighting_set_gloss(bool enabled);
+
 void lighting_set_detail(bool enabled);
+
+/* Extra rim light (0 = none); on only while drawing a highlighted object. */
+void lighting_set_rim_boost(float boost);
+
+void lighting_set_cliff(bool enabled);
+
+/* Cliff strata colors (top, middle, base). explicit_line also enables strata on ice sides. */
+void lighting_set_strata(const Vector3 colors[3], bool explicit_line);
+
+/* Strata used when a .sky has no "strata" line (cold: snowy world). */
+const Vector3 *lighting_default_strata(bool cold);
 
 void lighting_set_depth_only(bool enabled);
 

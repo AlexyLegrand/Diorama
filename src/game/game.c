@@ -14,6 +14,7 @@
 #include "render/rocket.h"
 #include "render/collectible.h"
 #include "render/dust.h"
+#include "render/snow.h"
 #include "render/postfx.h"
 #include "render/shadow.h"
 #include "render/dressing.h"
@@ -34,6 +35,7 @@ static const int LIVES_START = 3;
 static const float CAMERA_FOLLOW_WEIGHT = 0.35f;
 static const float VICTORY_FOLLOW_WEIGHT = 0.85f;
 static const float VICTORY_ZOOM = 0.65f;
+static const float VICTORY_HITSTOP = 0.08f;
 static const float FIRST_BIRD_DELAY = 6.0f;
 static const float SEED_HEARING_DISTANCE = 6.0f;
 static const float SEED_SHIMMER_VOLUME = 0.6f;
@@ -41,16 +43,21 @@ static const int BIRD_DELAY_MIN = 8;
 static const int BIRD_DELAY_MAX = 18;
 static const float CAMERA_FOLLOW_SPEED = 3.0f;
 static const double ENTRANCE_SOUND_COOLDOWN = 0.5;
-static const float FADE_OUT_DURATION = 1.0f;
+static const float FADE_OUT_DURATION = 0.7f;
 static const float FADE_HOLD_DURATION = 0.4f;
-static const float FADE_IN_DURATION = 1.2f;
+static const float FADE_IN_DURATION = 0.8f;
 static const float TITLE_YAW = 90.0f * DEG2RAD;
 static const float TITLE_SWAY_ANGLE = 12.0f * DEG2RAD;
 static const float TITLE_SWAY_SPEED = 0.25f;
 static const float TITLE_PITCH = 22.0f * DEG2RAD;
 static const float TITLE_TARGET_RAISE = 0.6f;
 static const float TITLE_CAMERA_DISTANCE = 7.0f;
-static const MenuAnchor TITLE_MENU_ANCHOR = MENU_ANCHOR_BOTTOM;
+static const MenuAnchor TITLE_MENU_ANCHOR = MENU_ANCHOR_LEFT;
+
+static const float MENU_PILL_SATURATION = 0.55f;
+static const float MENU_PILL_VALUE = 0.72f;
+
+static const char *SNOW_WORLD_DIR = "world_2";
 
 static bool start_level(const char *path, Level *level, Player *player, OrbitCamera *orbit, CrankAnim *crank)
 {
@@ -78,6 +85,13 @@ static bool start_world_level(Game *g, int level)
         return false;
     }
     g->level_collected = 0u;
+    if (level != WORLD_MAP) {
+        Vector3 min;
+        Vector3 max;
+
+        level_bounds(&g->level, &min, &max);
+        orbit_camera_fit_bounds(&g->orbit, min, max);
+    }
     g->camera_distance = g->orbit.distance;
     g->lives = LIVES_START;
     return true;
@@ -188,12 +202,16 @@ static bool load_backdrop(Backdrop *backdrop, const char *level_path)
 
 static void collect_under_player(Game *g)
 {
-    if (g->state != STATE_PLAYING || !player_is_idle(&g->player)) {
+    bool sliding = g->player.moving && g->player.path.slide;
+    if (g->state != STATE_PLAYING || (!player_is_idle(&g->player) && !sliding)) {
         return;
     }
+    /* A slide crosses several cells: test the cell under the interpolated position. */
+    int px = sliding ? (int)roundf(g->player.position.x) : g->player.x;
+    int pz = sliding ? (int)roundf(g->player.position.z) : g->player.z;
     for (int i = 0; i < g->level.collectible_count; i++) {
         GridPos c = g->level.collectibles[i];
-        bool here = c.x == g->player.x && c.y == g->player.y && c.z == g->player.z;
+        bool here = c.x == px && c.y == g->player.y && c.z == pz;
         if (!here || (g->level_collected >> i) & 1u) {
             continue;
         }
@@ -243,10 +261,13 @@ static void update_world(Game *g)
     crank_update(&g->crank);
     if (was_cranking && !g->crank.active) {
         sfx_play(SFX_PLATFORM_STOP);
+        camera_shake();
     }
     player_set_crank(&g->player, g->crank.active, g->crank.progress);
     if (g->state == STATE_PLAYING && player_on_reward(&g->player, &g->level)) {
         g->state = STATE_WON;
+        g->win_time = GetTime();
+        g->hitstop = VICTORY_HITSTOP;
         player_celebrate(&g->player, camera_yaw);
         block_render_reward_collect();
         sfx_play(SFX_VICTORY);
@@ -267,6 +288,7 @@ static void unload_assets(void)
     rocket_unload();
     collectible_unload();
     postfx_unload();
+    snow_unload();
     shadow_unload();
     dressing_unload();
     sfx_unload();
@@ -297,6 +319,23 @@ static void load_world_scenery(Game *g)
     }
 }
 
+static void reload_world_assets(Game *g, const char *dir)
+{
+    if (strcmp(g->assets_world, dir) == 0) {
+        return;
+    }
+    backdrop_assets_unload();
+    vegetation_unload();
+    dressing_unload();
+    block_render_unload();
+    block_render_load(dir);
+    dressing_load(dir);
+    vegetation_load(dir);
+    backdrop_assets_load(dir);
+    sfx_set_snow_steps(strcmp(dir, SNOW_WORLD_DIR) == 0);
+    snprintf(g->assets_world, sizeof(g->assets_world), "%s", dir);
+}
+
 bool load_world(Game *g, int index)
 {
     int previous = g->world;
@@ -311,6 +350,7 @@ bool load_world(Game *g, int index)
     place_rockets(g);
     collectible_set_hue(game_world_hue(g));
     ui_set_collectible_hue(game_world_hue(g));
+    reload_world_assets(g, g->worlds[index].dir);
     load_world_scenery(g);
     g->progress.world = index;
     progress_save(&g->progress);
@@ -332,20 +372,23 @@ static void sway_title_camera(Game *g)
 bool game_init(Game *g)
 {
     lighting_load();
-    block_render_load();
+    block_render_load(NULL);
     title_logo_load();
     ui_load_font();
     ui_load_hud();
     rocket_load();
     collectible_load();
     postfx_load();
+    snow_load();
     shadow_load();
-    dressing_load();
+    dressing_load(NULL);
     sfx_load();
-    vegetation_load();
-    backdrop_assets_load();
+    vegetation_load(NULL);
+    backdrop_assets_load(NULL);
     progress_load(&g->progress);
     g->world_count = worlds_load(g->worlds, WORLD_MAX, WORLDS_PATH);
+    /* shortcut: init loads default assets; valid while the first world has no assets/worlds folder */
+    snprintf(g->assets_world, sizeof(g->assets_world), "%s", g->world_count > 0 ? g->worlds[0].dir : "");
     if (g->world_count == 0 || !level_load(&g->title_scene, TITLE_SCENE_PATH)) {
         TraceLog(LOG_ERROR, "GAME: %s and %s must load", WORLDS_PATH, TITLE_SCENE_PATH);
         unload_assets();
@@ -423,6 +466,7 @@ static void apply_world_change(Game *g)
         place_beside(g, g->level.portal_next);
     }
     g->state = STATE_MAP;
+    ui_title_card_start(world_name(&g->worlds[g->world]), 0);
 }
 
 static void apply_transition(Game *g)
@@ -432,14 +476,18 @@ static void apply_transition(Game *g)
     } else if (g->next_state == STATE_PLAYING) {
         if (start_world_level(g, g->next_level)) {
             g->level_index = g->next_level;
-            g->level_card_time = GetTime();
+            ui_title_card_start(world_name(&g->worlds[g->world]), g->level_index + 1);
             g->state = STATE_PLAYING;
         }
     } else if (g->next_state == STATE_MAP && g->state != STATE_TITLE) {
         if (enter_map(g, g->level_index)) {
+            ui_title_card_start(world_name(&g->worlds[g->world]), 0);
             g->state = STATE_MAP;
         }
     } else {
+        if (g->next_state == STATE_MAP) {
+            ui_title_card_start(world_name(&g->worlds[g->world]), 0);
+        }
         g->state = g->next_state;
     }
 }
@@ -592,7 +640,11 @@ static void update_level(Game *g, bool back, bool confirm)
         open_editor(g);
         return;
     }
-    update_world(g);
+    if (g->hitstop > 0.0f) {
+        g->hitstop -= GetFrameTime();
+    } else {
+        update_world(g);
+    }
     if (g->state == STATE_WON && !g->progress.completed[g->world][g->level_index]) {
         progress_complete_level(&g->progress, g->world, g->level_index);
         progress_save(&g->progress);
@@ -724,6 +776,7 @@ static void update_music(Game *g)
     play_music_while(g->wind, !in_menu, ambience);
     sfx_loop(SFX_LOOP_CRATE, in_world && player_pushing(&g->player) ? 1.0f : 0.0f);
     sfx_loop(SFX_LOOP_PLATFORM, in_world && g->crank.active ? 1.0f : 0.0f);
+    sfx_loop(SFX_LOOP_ICE_SLIDE, in_world && g->player.moving && g->player.path.slide ? 1.0f : 0.0f);
     sfx_loop(SFX_LOOP_SEED, in_world ? seed_shimmer(g) : 0.0f);
     play_birds(g, in_world);
 }
@@ -733,6 +786,7 @@ void game_apply_menu_anchor(const Game *g)
     bool title_menu = g->state == STATE_TITLE || g->state == STATE_CONFIRM_NEW;
 
     ui_set_menu_anchor(title_menu ? TITLE_MENU_ANCHOR : MENU_ANCHOR_CENTER);
+    ui_set_menu_color(ColorFromHSV(game_world_hue(g), MENU_PILL_SATURATION, MENU_PILL_VALUE));
 }
 
 void game_update(Game *g)
@@ -798,7 +852,7 @@ bool game_start_level(Game *g, int world, int level)
         return false;
     }
     g->level_index = level;
-    g->level_card_time = GetTime();
+    ui_title_card_start(world_name(&g->worlds[g->world]), level + 1);
     g->state = STATE_PLAYING;
     return true;
 }

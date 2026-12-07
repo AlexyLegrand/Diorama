@@ -47,8 +47,15 @@ static const char *FRAGMENT_SHADER =
     "uniform float fogFar;\n"
     "out vec4 finalColor;\n"
     "uniform vec3 toLight;\n"
-    "const vec3 SUN = vec3(1.0, 0.9, 0.76);\n"
+    "uniform vec3 sunColor;\n"
+    "uniform float gloss;\n"
+    "uniform float rimBoost;\n"
+    "uniform vec3 strataTop;\n"
+    "uniform vec3 strataMid;\n"
+    "uniform vec3 strataBase;\n"
+    "uniform float strataOn;\n"
     "const vec3 SKY = vec3(0.62, 0.74, 1.0);\n"
+    "const vec3 ICE_TOP = vec3(0.52, 0.81, 1.0);\n"
     "const vec3 BOUNCE = vec3(0.78, 0.66, 0.56);\n"
     "float solidAt(vec3 cell)\n"
     "{\n"
@@ -103,8 +110,25 @@ static const char *FRAGMENT_SHADER =
     "    return mix(mix(hash(i), hash(i + vec2(1.0, 0.0)), f.x),\n"
     "               mix(hash(i + vec2(0.0, 1.0)), hash(i + vec2(1.0, 1.0)), f.x), f.y);\n"
     "}\n"
+    "vec3 cliffColor(vec3 base, vec3 p, vec3 n)\n"
+    "{\n"
+    "    vec3 cell = floor(p - n * 0.25 + 0.5);\n"
+    "    float above = 0.0;\n"
+    "    float run = 1.0;\n"
+    "    for (int i = 1; i <= 4; i++) { run *= solidAt(cell + vec3(0.0, float(i), 0.0)); above += run; }\n"
+    "    float local = p.y - cell.y;\n"
+    "    float wave = (noise(vec2((p.x + p.z) * 1.1, above)) - 0.5) * 0.45;\n"
+    "    float d = above + 0.5 - local + wave;\n"
+    "    vec3 c = mix(strataTop, strataMid, smoothstep(0.5, 1.3, d));\n"
+    "    c = mix(c, strataBase, smoothstep(2.0, 3.6, d));\n"
+    "    float band = noise(vec2((p.x + p.z) * 3.0, d * 7.0));\n"
+    "    c *= mix(0.9, 1.08, band);\n"
+    "    float lip = above < 0.5 ? smoothstep(0.22, 0.32, local) : 0.0;\n"
+    "    return mix(c, base, lip);\n"
+    "}\n"
     "vec3 surfaceDetail(vec3 color, vec3 p, vec3 n)\n"
     "{\n"
+    "    if (detail > 1.5 && n.y < 0.5) return cliffColor(color, p, n);\n"
     "    if (detail < 0.5) return color;\n"
     "    float grain;\n"
     "    if (n.y > 0.6) {\n"
@@ -120,15 +144,31 @@ static const char *FRAGMENT_SHADER =
     "    if (depthOnly > 0.5) { finalColor = vec4(1.0); return; }\n"
     "    vec4 base = texture(texture0, fragTexCoord) * colDiffuse * fragColor;\n"
     "    vec3 normal = normalize(fragNormal);\n"
+    "    bool iceTop = gloss > 0.5 && normal.y > 0.6;\n"
+    "    if (iceTop) normal = vec3(0.0, 1.0, 0.0);\n"
+    "    bool cliffSide = (detail > 1.5 || (gloss > 0.5 && strataOn > 0.5)) && normal.y < 0.5;\n"
+    "    if (cliffSide) normal = abs(normal.x) > abs(normal.z) ? vec3(sign(normal.x), 0.0, 0.0) : vec3(0.0, 0.0, sign(normal.z));\n"
     "    vec3 to_view = normalize(viewPos - fragPosition);\n"
     "    vec3 albedo = surfaceDetail(base.rgb, fragPosition, normal);\n"
+    "    if (iceTop) {\n"
+    "        float crack = noise(fragPosition.xz * 1.3) * 0.6 + noise(fragPosition.xz * 4.1) * 0.4;\n"
+    "        float line = 1.0 - smoothstep(0.0, 0.05, abs(noise(fragPosition.xz * 2.3 + 7.0) - 0.5));\n"
+    "        albedo = ICE_TOP * mix(0.93, 1.05, crack) * (1.0 - 0.12 * line);\n"
+    "    } else if (gloss > 0.5 && strataOn > 0.5 && normal.y < 0.5) {\n"
+    "        albedo = cliffColor(albedo, fragPosition, normal);\n"
+    "    }\n"
     "    float diffuse = max(dot(normal, toLight), 0.0) * shadowFactor(fragPosition, normal);\n"
     "    vec3 ambient = mix(BOUNCE, SKY, normal.y * 0.5 + 0.5) * ambientOcclusion(fragPosition, normal);\n"
     "    vec3 halfway = normalize(toLight + to_view);\n"
     "    float specular = pow(max(dot(normal, halfway), 0.0), 32.0) * 0.18 * diffuse;\n"
-    "    float rim = pow(1.0 - max(dot(normal, to_view), 0.0), 3.0) * 0.28;\n"
-    "    vec3 light = ambient * 0.62 + SUN * diffuse * 0.72;\n"
-    "    vec3 color = albedo * light + SUN * specular + mix(SKY, SUN, 0.4) * rim * (0.4 + 0.6 * diffuse);\n"
+    "    float rim = pow(1.0 - max(dot(normal, to_view), 0.0), 3.0) * (0.28 + rimBoost);\n"
+    "    vec3 light = ambient * 0.62 + sunColor * diffuse * 0.72;\n"
+    "    vec3 color = albedo * light + sunColor * specular + mix(SKY, sunColor, 0.4) * rim * (0.4 + 0.6 * diffuse);\n"
+    "    if (gloss > 0.5) {\n"
+    "        float shine = pow(max(dot(normal, halfway), 0.0), 64.0) * diffuse;\n"
+    "        float fresnel = pow(1.0 - max(dot(normal, to_view), 0.0), 4.0);\n"
+    "        color = mix(color, SKY, fresnel * 0.45) + sunColor * shine * 0.9;\n"
+    "    }\n"
     "    float fog = smoothstep(fogNear, fogFar, length(viewPos - fragPosition));\n"
     "    finalColor = vec4(mix(color, fogColor, fog), base.a);\n"
     "}\n";
@@ -138,6 +178,15 @@ static const float AO_STRENGTH = 0.55f;
 static const float FOG_NEAR = 24.0f;
 static const float FOG_FAR = 75.0f;
 static const Vector3 FOG_COLOR = { 0.97f, 0.89f, 0.80f };
+/* Used when a .sky has no "strata" line: warm browns close to the Prairie dirt. */
+static const Vector3 STRATA_DEFAULT[3] = {
+    { 0.50f, 0.34f, 0.19f }, { 0.38f, 0.24f, 0.13f }, { 0.22f, 0.13f, 0.07f },
+};
+/* Snowy worlds (a "snowfall" line) without a strata line: snow, ice rock, deep blue-gray. */
+static const Vector3 STRATA_COLD[3] = {
+    { 0.80f, 0.86f, 0.92f }, { 0.55f, 0.68f, 0.80f }, { 0.34f, 0.43f, 0.52f },
+};
+static const Vector3 SUN_COLOR = { 1.0f, 0.9f, 0.76f };
 
 static Shader lighting_shader;
 static int view_position_loc;
@@ -149,6 +198,12 @@ static int light_vp_loc;
 static int shadow_enabled_loc;
 static int shadow_texel_loc;
 static int depth_only_loc;
+static int fog_color_loc;
+static int sun_color_loc;
+static int gloss_loc;
+static int rim_boost_loc;
+static int strata_loc[3];
+static int strata_on_loc;
 static Texture2D occupancy;
 static unsigned char *occupancy_pixels;
 static int occupancy_width;
@@ -173,14 +228,67 @@ void lighting_load(void)
     shadow_enabled_loc = GetShaderLocation(lighting_shader, "shadowEnabled");
     shadow_texel_loc = GetShaderLocation(lighting_shader, "shadowTexel");
     depth_only_loc = GetShaderLocation(lighting_shader, "depthOnly");
+    fog_color_loc = GetShaderLocation(lighting_shader, "fogColor");
+    sun_color_loc = GetShaderLocation(lighting_shader, "sunColor");
+    gloss_loc = GetShaderLocation(lighting_shader, "gloss");
+    rim_boost_loc = GetShaderLocation(lighting_shader, "rimBoost");
+    strata_loc[0] = GetShaderLocation(lighting_shader, "strataTop");
+    strata_loc[1] = GetShaderLocation(lighting_shader, "strataMid");
+    strata_loc[2] = GetShaderLocation(lighting_shader, "strataBase");
+    strata_on_loc = GetShaderLocation(lighting_shader, "strataOn");
     Vector3 to_light = Vector3Normalize(SUN_DIRECTION);
     SetShaderValue(lighting_shader, GetShaderLocation(lighting_shader, "toLight"), &to_light, SHADER_UNIFORM_VEC3);
     set_float("aoStrength", AO_STRENGTH);
     set_float("fogNear", FOG_NEAR);
     set_float("fogFar", FOG_FAR);
-    SetShaderValue(lighting_shader, GetShaderLocation(lighting_shader, "fogColor"), &FOG_COLOR, SHADER_UNIFORM_VEC3);
+    lighting_set_palette(FOG_COLOR, SUN_COLOR);
+    lighting_set_gloss(false);
     lighting_set_detail(false);
+    lighting_set_strata(STRATA_DEFAULT, false);
     lighting_set_shadow(false, MatrixIdentity(), 0, 1);
+}
+
+Vector3 lighting_default_fog(void)
+{
+    return FOG_COLOR;
+}
+
+Vector3 lighting_default_sun(void)
+{
+    return SUN_COLOR;
+}
+
+void lighting_set_palette(Vector3 fog, Vector3 sun)
+{
+    SetShaderValue(lighting_shader, fog_color_loc, &fog, SHADER_UNIFORM_VEC3);
+    SetShaderValue(lighting_shader, sun_color_loc, &sun, SHADER_UNIFORM_VEC3);
+}
+
+const Vector3 *lighting_default_strata(bool cold)
+{
+    return cold ? STRATA_COLD : STRATA_DEFAULT;
+}
+
+void lighting_set_strata(const Vector3 colors[3], bool explicit_line)
+{
+    float on = explicit_line ? 1.0f : 0.0f;
+
+    for (int i = 0; i < 3; i++) {
+        SetShaderValue(lighting_shader, strata_loc[i], &colors[i], SHADER_UNIFORM_VEC3);
+    }
+    SetShaderValue(lighting_shader, strata_on_loc, &on, SHADER_UNIFORM_FLOAT);
+}
+
+void lighting_set_gloss(bool enabled)
+{
+    float value = enabled ? 1.0f : 0.0f;
+
+    SetShaderValue(lighting_shader, gloss_loc, &value, SHADER_UNIFORM_FLOAT);
+}
+
+void lighting_set_rim_boost(float boost)
+{
+    SetShaderValue(lighting_shader, rim_boost_loc, &boost, SHADER_UNIFORM_FLOAT);
 }
 
 Vector3 lighting_sun_direction(void)
@@ -211,7 +319,7 @@ void lighting_update(Vector3 camera_position)
 
 static bool occludes(BlockType type)
 {
-    return type == BLOCK_GROUND || type == BLOCK_CRATE || type == BLOCK_PLATFORM || type == BLOCK_STAIRS;
+    return type == BLOCK_GROUND || type == BLOCK_ICE || type == BLOCK_CRATE || type == BLOCK_PLATFORM || type == BLOCK_STAIRS;
 }
 
 static void resize_occupancy(int width, int height)
@@ -257,6 +365,14 @@ void lighting_set_depth_only(bool enabled)
     float value = enabled ? 1.0f : 0.0f;
 
     SetShaderValue(lighting_shader, depth_only_loc, &value, SHADER_UNIFORM_FLOAT);
+}
+
+/* Ground blocks: grain plus the world-space rock strata on cliff sides. */
+void lighting_set_cliff(bool enabled)
+{
+    float value = enabled ? 2.0f : 0.0f;
+
+    SetShaderValue(lighting_shader, detail_loc, &value, SHADER_UNIFORM_FLOAT);
 }
 
 void lighting_set_detail(bool enabled)

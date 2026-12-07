@@ -2,6 +2,7 @@
 #include "raylib.h"
 #include "render/vegetation.h"
 #include "render/lighting.h"
+#include "core/asset_path.h"
 
 static const char *VEGETATION_PATHS[VEG_COUNT] = {
     [VEG_TREE_ROUND] = "assets/vegetation/tree_round.glb",
@@ -40,12 +41,13 @@ static Model models[VEG_COUNT];
 static ModelAnimation *anims[VEG_COUNT];
 static int anim_counts[VEG_COUNT];
 
-void vegetation_load(void)
+void vegetation_load(const char *world_dir)
 {
     for (int i = 0; i < VEG_COUNT; i++) {
-        models[i] = LoadModel(VEGETATION_PATHS[i]);
+        const char *path = asset_for_world(world_dir, VEGETATION_PATHS[i]);
+        models[i] = LoadModel(path);
         lighting_apply(&models[i]);
-        anims[i] = LoadModelAnimations(VEGETATION_PATHS[i], &anim_counts[i]);
+        anims[i] = LoadModelAnimations(path, &anim_counts[i]);
     }
 }
 

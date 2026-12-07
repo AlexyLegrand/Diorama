@@ -1,9 +1,13 @@
 #include <stdbool.h>
 #include "render/dressing.h"
 #include "render/lighting.h"
+#include "core/asset_path.h"
 
 static const char *FRINGE_PATH = "assets/vegetation/grass_fringe.glb";
 static const char *TUFT_PATH = "assets/vegetation/grass_tuft.glb";
+static const char *ICICLES_PATH = "assets/vegetation/icicles.glb"; /* only exists in snowy worlds */
+static const float ICICLE_CHANCE = 0.65f;
+static const float ICICLE_EDGE = 0.36f;
 static const float FLOOR_OFFSET = 0.5f;
 static const float TUFT_CHANCE = 0.3f;
 static const float TUFT_SCALE = 0.75f;
@@ -15,11 +19,22 @@ static const float SIDE_ANGLE[4] = { 0.0f, 90.0f, 180.0f, 270.0f };
 
 static Model fringe;
 static Model tuft;
+static Model icicles;
+static bool has_icicles;
 
-void dressing_load(void)
+void dressing_load(const char *world_dir)
 {
-    fringe = LoadModel(FRINGE_PATH);
-    tuft = LoadModel(TUFT_PATH);
+    fringe = LoadModel(asset_for_world(world_dir, FRINGE_PATH));
+    tuft = LoadModel(asset_for_world(world_dir, TUFT_PATH));
+    const char *icicles_path = asset_for_world(world_dir, ICICLES_PATH);
+    has_icicles = FileExists(icicles_path);
+    if (has_icicles) {
+        icicles = LoadModel(icicles_path);
+        has_icicles = IsModelValid(icicles);
+        if (has_icicles) {
+            lighting_apply(&icicles);
+        }
+    }
     if (IsModelValid(fringe)) {
         lighting_apply(&fringe);
     }
@@ -30,6 +45,10 @@ void dressing_load(void)
 
 void dressing_unload(void)
 {
+    if (has_icicles) {
+        UnloadModel(icicles);
+        has_icicles = false;
+    }
     if (IsModelValid(fringe)) {
         UnloadModel(fringe);
     }
@@ -121,6 +140,22 @@ static void draw_tuft(const Level *level, int x, int y, int z)
     DrawModelEx(tuft, position, (Vector3){ 0.0f, 1.0f, 0.0f }, angle, (Vector3){ TUFT_SCALE, TUFT_SCALE, TUFT_SCALE }, WHITE);
 }
 
+/* Icicles hang under the edges of ground blocks that have nothing below them (the model hangs below its origin). */
+static void draw_icicles(const Level *level, int x, int y, int z)
+{
+    if (!open_air(level, x, y - 1, z)) {
+        return;
+    }
+    for (int side = 0; side < 4; side++) {
+        unsigned int h = cell_hash(x * 4 + side, y, z);
+        if (!open_air(level, x + SIDE_DX[side], y, z + SIDE_DZ[side]) || hash_unit(h) > ICICLE_CHANCE) {
+            continue;
+        }
+        Vector3 at = { x + SIDE_DX[side] * ICICLE_EDGE, y - FLOOR_OFFSET, z + SIDE_DZ[side] * ICICLE_EDGE };
+        DrawModelEx(icicles, at, (Vector3){ 0.0f, 1.0f, 0.0f }, hash_unit(h >> 5) * 360.0f, (Vector3){ 1.0f, 1.0f, 1.0f }, WHITE);
+    }
+}
+
 void dressing_draw(const Level *level)
 {
     if (!IsModelValid(fringe) || !IsModelValid(tuft)) {
@@ -129,6 +164,9 @@ void dressing_draw(const Level *level)
     for (int y = 0; y < level->height; y++) {
         for (int x = 0; x < level->width; x++) {
             for (int z = 0; z < level->depth; z++) {
+                if (has_icicles && level->cells[y][x][z].type == BLOCK_GROUND) {
+                    draw_icicles(level, x, y, z);
+                }
                 if (level->cells[y][x][z].type != BLOCK_GROUND || !open_air(level, x, y + 1, z)) {
                     continue;
                 }

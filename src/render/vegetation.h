@@ -3,7 +3,7 @@
 
 #include "world/level.h"
 
-void vegetation_load(void);
+void vegetation_load(const char *world_dir);
 
 void vegetation_unload(void);
 

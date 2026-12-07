@@ -19,6 +19,7 @@ static const Tile TILES[] = {
     { '^', "Stairs", "^>v<" },
     { 'n', "Ladder", "nesw" },
     { 'k', "Crank", NULL },
+    { 'i', "Ice", NULL },
     { 'p', "Platform", NULL },
     { '*', "Golden seed", NULL },
     { 'o', "Lotus", NULL },

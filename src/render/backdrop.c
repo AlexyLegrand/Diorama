@@ -4,6 +4,7 @@
 #include "raylib.h"
 #include "rlgl.h"
 #include "render/backdrop.h"
+#include "core/asset_path.h"
 #include "render/lighting.h"
 
 static const struct {
@@ -28,22 +29,23 @@ static const float BOB_HEIGHT = 0.25f;
 static const float BIRD_CIRCLE_RADIUS = 3.0f;
 static const float BIRD_CIRCLE_SPEED = 0.4f;
 #define SKY_LINE_MAX 128
+#define SKY_SNOWFALL_MAX 200
 
 static Model models[SKY_KIND_COUNT];
 static Model dome;
 static ModelAnimation *bird_anims;
 static int bird_anim_count;
 
-void backdrop_assets_load(void)
+void backdrop_assets_load(const char *world_dir)
 {
     for (int i = 0; i < SKY_KIND_COUNT; i++) {
-        models[i] = LoadModel(SKY_ASSETS[i].path);
+        models[i] = LoadModel(asset_for_world(world_dir, SKY_ASSETS[i].path));
         if (SKY_ASSETS[i].lit) {
             lighting_apply(&models[i]);
         }
     }
     dome = LoadModel(DOME_PATH);
-    bird_anims = LoadModelAnimations(SKY_ASSETS[SKY_BIRD].path, &bird_anim_count);
+    bird_anims = LoadModelAnimations(asset_for_world(world_dir, SKY_ASSETS[SKY_BIRD].path), &bird_anim_count);
 }
 
 void backdrop_assets_unload(void)
@@ -65,26 +67,92 @@ static int kind_from_name(const char *name)
     return -1;
 }
 
-static bool parse_line(const char *line, SkyElement *element)
+/* Settings lines: "strata r g b r g b r g b" (top, middle, base, 0..1), "sky r g b r g b r g b" (gradient top, middle, horizon, 0..1), "snowfall N", "fog r g b", "sun r g b" (a sky element named sun has 6 numbers, so 3 means color). */
+static bool parse_setting(const char *line, Backdrop *backdrop)
+{
+    char name[32];
+    Vector3 c;
+    int n = 0;
+
+    if (sscanf(line, "%31s %n", name, &n) < 1) {
+        return false;
+    }
+    if (strcmp(name, "snowfall") == 0) {
+        int count;
+        if (sscanf(line + n, "%d", &count) != 1) {
+            return false;
+        }
+        backdrop->snowfall = count < 0 ? 0 : (count > SKY_SNOWFALL_MAX ? SKY_SNOWFALL_MAX : count);
+        return true;
+    }
+    bool is_strata = strcmp(name, "strata") == 0;
+    if (is_strata || strcmp(name, "sky") == 0) {
+        float v[9];
+        if (sscanf(line + n, "%f %f %f %f %f %f %f %f %f", &v[0], &v[1], &v[2], &v[3], &v[4], &v[5], &v[6], &v[7], &v[8]) != 9) {
+            return false;
+        }
+        Vector3 *dst = is_strata ? backdrop->strata : backdrop->sky;
+        for (int i = 0; i < 3; i++) {
+            dst[i] = (Vector3){ v[i * 3], v[i * 3 + 1], v[i * 3 + 2] };
+        }
+        (is_strata ? &backdrop->has_strata : &backdrop->has_sky)[0] = true;
+        return true;
+    }
+    bool is_fog = strcmp(name, "fog") == 0;
+    bool is_sun = strcmp(name, "sun") == 0;
+    float extra;
+    if (!is_fog && !is_sun) {
+        return false;
+    }
+    if (sscanf(line + n, "%f %f %f %f", &c.x, &c.y, &c.z, &extra) != 3) {
+        return false;
+    }
+    if (is_fog) {
+        backdrop->fog = c;
+    } else {
+        backdrop->sun = c;
+    }
+    return true;
+}
+
+typedef enum { LINE_ELEMENT, LINE_SETTING, LINE_IGNORED, LINE_INVALID } LineResult;
+
+static LineResult parse_line(const char *line, Backdrop *backdrop, SkyElement *element)
 {
     char name[32];
     SkyElement e;
 
-    if (sscanf(line, "%31s %f %f %f %f %f", name, &e.offset.x, &e.offset.y, &e.offset.z, &e.scale, &e.yaw) != 6) {
-        return false;
+    if (sscanf(line, "%31s", name) != 1) {
+        return LINE_IGNORED;
+    }
+    if (parse_setting(line, backdrop)) {
+        return LINE_SETTING;
     }
     int kind = kind_from_name(name);
-    if (kind < 0 || e.scale <= 0.0f) {
-        return false;
+    if (kind < 0) {
+        return LINE_IGNORED;
+    }
+    if (sscanf(line, "%31s %f %f %f %f %f", name, &e.offset.x, &e.offset.y, &e.offset.z, &e.scale, &e.yaw) != 6
+        || e.scale <= 0.0f) {
+        return LINE_INVALID;
     }
     e.kind = (SkyKind)kind;
+    if (e.kind == SKY_SUN) {
+        /* Same world frame as the shadows: the visible sun sits where the light comes from. */
+        e.offset = Vector3Scale(lighting_sun_direction(), Vector3Length(e.offset));
+    }
     *element = e;
-    return true;
+    return LINE_ELEMENT;
 }
 
 bool backdrop_load(Backdrop *backdrop, const char *path)
 {
     backdrop->count = 0;
+    backdrop->snowfall = 0;
+    backdrop->has_strata = false;
+    backdrop->has_sky = false;
+    backdrop->fog = lighting_default_fog();
+    backdrop->sun = lighting_default_sun();
     if (!FileExists(path)) {
         return true;
     }
@@ -100,12 +168,19 @@ bool backdrop_load(Backdrop *backdrop, const char *path)
         if (sscanf(line, " %127[^\r]", trimmed) != 1 || trimmed[0] == '#') {
             continue;
         }
-        if (backdrop->count >= BACKDROP_MAX_ELEMENTS || !parse_line(trimmed, &backdrop->elements[backdrop->count])) {
-            TraceLog(LOG_WARNING, "BACKDROP: [%s] line %d is invalid or over the limit", path, line_number);
+        if (backdrop->count >= BACKDROP_MAX_ELEMENTS) {
+            TraceLog(LOG_WARNING, "BACKDROP: [%s] line %d is over the limit", path, line_number);
             ok = false;
             break;
         }
-        backdrop->count++;
+        LineResult result = parse_line(trimmed, backdrop, &backdrop->elements[backdrop->count]);
+        if (result == LINE_ELEMENT) {
+            backdrop->count++;
+        } else if (result != LINE_SETTING) {
+            TraceLog(LOG_WARNING, "BACKDROP: [%s] line %d is %s", path, line_number,
+                     result == LINE_INVALID ? "invalid" : "ignored (unknown)");
+            ok = result != LINE_INVALID;
+        }
     }
     UnloadFileText(text);
     return ok;

@@ -37,10 +37,16 @@ int ui_measure(const char *text, int size);
 
 typedef enum {
     MENU_ANCHOR_CENTER,
-    MENU_ANCHOR_BOTTOM
+    MENU_ANCHOR_BOTTOM,
+    MENU_ANCHOR_LEFT /* vertical column on the left third (title screen) */
 } MenuAnchor;
 
 void ui_set_menu_anchor(MenuAnchor anchor);
+
+/* Fill of the selected pill (the current world color). */
+void ui_set_menu_color(Color color);
+
+bool ui_menu_is_left(void);
 
 bool ui_menu_is_row(void);
 
@@ -52,7 +58,17 @@ int ui_menu_hovered(int count);
 
 bool ui_menu_clicked(int count);
 
-void ui_draw_menu(const char *title, const char *const labels[], int count, int selected, const char *hint);
+typedef enum {
+    MENU_HINT_LIST,
+    MENU_HINT_TITLE,
+    MENU_HINT_ROW,
+    MENU_HINT_CONFIRM_NEW,
+    MENU_HINT_SETTINGS,
+    MENU_HINT_VOLUME,
+    MENU_HINT_WAIT_KEY
+} MenuHint;
+
+void ui_draw_menu(const char *title, const char *const labels[], int count, int selected, MenuHint hint);
 
 bool ui_level_unlocked(const bool completed[], int index);
 
@@ -61,9 +77,13 @@ void ui_draw_entrances(const Level *map, const bool completed[]);
 void ui_draw_portal(GridPos cell, bool open);
 
 void ui_draw_map_hud(Camera3D camera, const Level *map, const bool completed[], int entrance_here,
-                     const char *world_name, const char *portal_prompt);
+                     const char *portal_prompt, bool show_hints);
 
-void hud_draw(const char *world_name, int level_index);
+void hud_draw(bool show_hints);
+
+/* Toad-style entry plate: level_number 0 = world map (no subtitle). Drawn by ui_title_card_draw. */
+void ui_title_card_start(const char *title, int level_number);
+void ui_title_card_draw(void);
 
 
 #endif

@@ -12,6 +12,7 @@ typedef enum {
     SETTINGS_FULLSCREEN,
     SETTINGS_SHOW_FPS,
     SETTINGS_MOUSE,
+    SETTINGS_SHAKE,
     SETTINGS_LANGUAGE,
     SETTINGS_KEYS_FIRST,
     SETTINGS_RESET_KEYS = SETTINGS_KEYS_FIRST + ACTION_COUNT,
@@ -98,6 +99,8 @@ bool settings_menu_update(int *selected, int *waiting)
         settings_toggle_show_fps();
     } else if (*selected == SETTINGS_MOUSE) {
         settings_toggle_mouse();
+    } else if (*selected == SETTINGS_SHAKE) {
+        settings_toggle_camera_shake();
     } else if (*selected == SETTINGS_LANGUAGE) {
         settings_toggle_language();
     } else if (*selected >= SETTINGS_KEYS_FIRST && *selected < SETTINGS_RESET_KEYS) {
@@ -121,6 +124,7 @@ void settings_menu_draw(int selected, int waiting)
     snprintf(rows[SETTINGS_FULLSCREEN], SETTINGS_LABEL_MAX, tr(TXT_SET_FULLSCREEN), yes_no(IsWindowFullscreen()));
     snprintf(rows[SETTINGS_SHOW_FPS], SETTINGS_LABEL_MAX, tr(TXT_SET_SHOW_FPS), yes_no(settings_show_fps()));
     snprintf(rows[SETTINGS_MOUSE], SETTINGS_LABEL_MAX, tr(TXT_SET_MOUSE), yes_no(settings_mouse_enabled()));
+    snprintf(rows[SETTINGS_SHAKE], SETTINGS_LABEL_MAX, tr(TXT_SET_SHAKE), yes_no(settings_camera_shake()));
     snprintf(rows[SETTINGS_LANGUAGE], SETTINGS_LABEL_MAX, tr(TXT_SET_LANGUAGE), tr(TXT_LANGUAGE_NAME));
     for (int a = 0; a < ACTION_COUNT; a++) {
         const char *key = (a == waiting) ? "..." : settings_key_name(settings_key((Action)a));
@@ -131,11 +135,7 @@ void settings_menu_draw(int selected, int waiting)
     for (int i = 0; i < SETTINGS_COUNT; i++) {
         labels[i] = rows[i];
     }
-    bool mouse = settings_mouse_enabled();
-    const char *hint = (waiting != NOT_WAITING)
-        ? tr(TXT_HINT_WAIT_KEY)
-        : (volume_kind(selected) >= 0)
-            ? tr(mouse ? TXT_HINT_VOLUME_MOUSE : TXT_HINT_VOLUME_KEYS)
-            : tr(mouse ? TXT_HINT_SETTINGS_MOUSE : TXT_HINT_SETTINGS_KEYS);
+    MenuHint hint = (waiting != NOT_WAITING) ? MENU_HINT_WAIT_KEY
+                  : (volume_kind(selected) >= 0) ? MENU_HINT_VOLUME : MENU_HINT_SETTINGS;
     ui_draw_menu(tr(TXT_SETTINGS), labels, SETTINGS_COUNT, selected, hint);
 }

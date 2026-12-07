@@ -7,6 +7,7 @@
 typedef struct {
     bool active;
     float progress;
+    float settle;
     PlatformMove move;
 } CrankAnim;
 

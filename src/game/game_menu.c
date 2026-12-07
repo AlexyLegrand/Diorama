@@ -40,7 +40,7 @@ static const TextId MENU_LABELS[MENU_ACTION_COUNT] = {
 
 typedef struct {
     const char *title;
-    const char *hint;
+    MenuHint hint;
     int count;
     MenuAction items[MENU_MAX_ITEMS];
 } Menu;
@@ -52,13 +52,11 @@ static void add(Menu *menu, MenuAction action)
 
 static Menu build_menu(const Game *g)
 {
-    bool mouse = settings_mouse_enabled();
-    Menu menu = { .title = NULL, .hint = tr(mouse ? TXT_HINT_MENU_MOUSE : TXT_HINT_MENU_KEYS), .count = 0 };
+    Menu menu = { .title = NULL, .hint = MENU_HINT_LIST, .count = 0 };
 
     switch (g->state) {
     case STATE_TITLE:
-        menu.hint = ui_menu_is_row() ? tr(mouse ? TXT_HINT_ROW_MOUSE : TXT_HINT_ROW_KEYS)
-                                      : tr(mouse ? TXT_HINT_TITLE_MOUSE : TXT_HINT_TITLE_KEYS);
+        menu.hint = ui_menu_is_row() ? MENU_HINT_ROW : MENU_HINT_TITLE;
         if (progress_is_new(&g->progress)) {
             add(&menu, MENU_PLAY);
         } else {
@@ -69,7 +67,7 @@ static Menu build_menu(const Game *g)
         add(&menu, MENU_QUIT);
         break;
     case STATE_CONFIRM_NEW:
-        menu.hint = tr(TXT_HINT_CONFIRM_NEW);
+        menu.hint = MENU_HINT_CONFIRM_NEW;
         add(&menu, MENU_CANCEL);
         add(&menu, MENU_ERASE);
         break;
@@ -83,7 +81,7 @@ static Menu build_menu(const Game *g)
         add(&menu, g->paused_from == STATE_PLAYING ? MENU_TO_MAP : MENU_TO_TITLE);
         break;
     case STATE_WON:
-        menu.title = tr(TXT_WELL_DONE);
+        menu.title = NULL; /* the "Clear!" stamp plays this role */
         if (g->level_index + 1 < g->level_count) {
             add(&menu, MENU_NEXT_LEVEL);
         }

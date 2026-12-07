@@ -58,6 +58,16 @@ typedef struct {
     float facing_angle;
     float speed_factor;
     float squash;
+    bool slide_thud;
+    float slide_puff_timer;
+    int buffer_x;
+    int buffer_y;
+    float windup;
+    float hop;
+    float idle_time;
+    float fidget;
+    bool crate_bounce;
+    float crate_bounce_age;
 } Player;
 
 Player player_load(int x, int y, int z, Direction dir);
@@ -85,6 +95,10 @@ void player_set_crank(Player *player, bool active, float progress);
 void player_update(Player *player, Level *level, float camera_yaw, bool can_move);
 
 bool player_moving_crate(const Player *player, GridPos *cell, Vector3 *position, Cell *crate);
+
+bool player_usable_crank(const Player *player, const Level *level, GridPos *crank);
+
+bool player_crate_bounce(const Player *player, GridPos *cell, float *squash);
 
 void player_draw(const Player *player);
 

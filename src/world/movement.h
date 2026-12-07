@@ -19,6 +19,7 @@ typedef struct {
     int end_y;
     int end_z;
     bool push;
+    bool slide;
     GridPos crate_from;
     GridPos crate_side;
     GridPos crate_to;

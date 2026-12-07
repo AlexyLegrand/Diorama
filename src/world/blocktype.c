@@ -10,4 +10,5 @@ const BlockInfo BLOCK_INFO[BLOCK_COUNT] = {
     [BLOCK_CRANK]    = { .solid = true,  .walkable_on = false, .color = MAROON },
     [BLOCK_PLATFORM] = { .solid = true,  .walkable_on = true,  .color = SKYBLUE },
     [BLOCK_PROP]     = { .solid = true,  .walkable_on = false, .color = BLANK },
+    [BLOCK_ICE]      = { .solid = true,  .walkable_on = true,  .color = SKYBLUE },
 };

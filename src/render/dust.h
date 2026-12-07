@@ -5,6 +5,8 @@
 
 void dust_spawn(Vector3 feet, int count);
 
+void dust_spawn_snow(Vector3 feet, int count);
+
 void dust_update(float dt);
 
 void dust_draw(void);

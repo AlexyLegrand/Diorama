@@ -13,6 +13,7 @@ typedef enum {
     BLOCK_CRANK,
     BLOCK_PLATFORM,
     BLOCK_PROP,
+    BLOCK_ICE,
     BLOCK_COUNT
 } BlockType;
 

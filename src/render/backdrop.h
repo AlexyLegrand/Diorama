@@ -27,10 +27,17 @@ typedef struct {
 
 typedef struct {
     int count;
+    int snowfall;
+    Vector3 fog;
+    Vector3 sun;
+    bool has_strata;
+    Vector3 strata[3];
+    bool has_sky;
+    Vector3 sky[3];
     SkyElement elements[BACKDROP_MAX_ELEMENTS];
 } Backdrop;
 
-void backdrop_assets_load(void);
+void backdrop_assets_load(const char *world_dir);
 
 void backdrop_assets_unload(void);
 

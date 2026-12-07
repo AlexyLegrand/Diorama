@@ -3,7 +3,7 @@
 
 #include "world/level.h"
 
-void dressing_load(void);
+void dressing_load(const char *world_dir);
 
 void dressing_unload(void);
 

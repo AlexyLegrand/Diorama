@@ -162,68 +162,50 @@ static void test_world_1_portal(void)
     assert(pos.x == map.portal_next.x && pos.y == map.portal_next.y && pos.z == map.portal_next.z);
 }
 
-static void test_world_2_level_1(void)
+static Level ice_level(void)
 {
     Level level;
-    assert(level_load(&level, "levels/world_2/level_1.txt"));
-    Pos pos = walk(&level, start_of(&level), "NNNNESSWSE");
-    assert(level.cells[0][2][3].type == BLOCK_CRATE);
-    pos = walk(&level, pos, "EE");
-    assert(level.cells[0][4][3].type == BLOCK_CRATE);
-    pos = walk(&level, pos, "EENNN");
-    assert(pos.x == 5 && pos.y == 1 && pos.z == 0);
-    assert(level.cells[pos.y][pos.x][pos.z].type == BLOCK_STAR);
 
-    Level trap;
-    assert(level_load(&trap, "levels/world_2/level_1.txt"));
-    pos = walk(&trap, start_of(&trap), "NNNE");
-    assert(trap.cells[0][2][1].type == BLOCK_CRATE);
-    pos = walk(&trap, pos, "EESS");
-    assert(trap.cells[1][3][4].type == BLOCK_CRATE);
+    assert(level_load(&level, "tests/levels/ice.txt"));
+    return level;
+}
+
+static void check_slide(int z, const char *moves, int end_x)
+{
+    Level level = ice_level();
+    Pos pos = walk(&level, (Pos){ 0, 1, z }, moves);
+
+    assert(pos.x == end_x && pos.y == 1 && pos.z == z);
+}
+
+static void test_ice_player_slides(void)
+{
     MovePath path;
-    assert(!movement_plan(&trap, pos.x, pos.y, pos.z, DIR_EAST, &path));
+    Level level = ice_level();
+
+    check_slide(0, "E", 6);
+    check_slide(1, "E", 5);
+    check_slide(2, "E", 6);
+    check_slide(3, "E", 3);
+    assert(level.cells[1][3][3].type == BLOCK_STAR);
+    check_slide(4, "E", 3);
+    assert(movement_plan(&level, 0, 1, 1, DIR_EAST, &path) && path.slide);
+    assert(movement_plan(&level, 0, 1, 0, DIR_SOUTH, &path) && !path.slide);
+    assert(movement_plan(&level, 6, 1, 0, DIR_WEST, &path) && path.slide && path.end_x == 0);
 }
 
-static void test_world_2_level_2(void)
+static void test_ice_crates(void)
 {
-    Level level;
-    assert(level_load(&level, "levels/world_2/level_2.txt"));
-    Pos pos = walk(&level, start_of(&level), "NNN");
-    PlatformMove move;
-    GridPos player = { pos.x, pos.y, pos.z };
-    assert(platform_rotate(&level, player, &move));
-    pos = walk(&level, pos, "SEEEEE");
-    assert(level.cells[0][6][2].type == BLOCK_CRATE);
-    pos = walk(&level, pos, "ENN");
-    assert(pos.x == 6 && pos.y == 1 && pos.z == 0);
-    assert(level.cells[pos.y][pos.x][pos.z].type == BLOCK_STAR);
-
-    Level trap;
-    assert(level_load(&trap, "levels/world_2/level_2.txt"));
-    pos = walk(&trap, start_of(&trap), "NNE");
-    assert(trap.cells[0][2][2].type == BLOCK_CRATE);
-    pos = walk(&trap, pos, "NN");
-    player = (GridPos){ pos.x, pos.y, pos.z };
-    assert(!platform_rotate(&trap, player, &move));
-}
-
-static void test_world_2_level_3(void)
-{
-    Level level;
-    assert(level_load(&level, "levels/world_2/level_3.txt"));
-    assert(level.width == 12 && level.height == 10 && level.depth == 12);
-    assert(level.collectible_count == 5);
-    Pos pos = walk(&level, start_of(&level), "EEEEEEEEEESSSSSSSSSSS");
-    assert(pos.x == 10 && pos.y == 1 && pos.z == 11);
-    pos = walk(&level, pos, "E");
-    assert(pos.x == 11 && pos.y == 9 && pos.z == 11);
-    assert(level.cells[pos.y][pos.x][pos.z].type == BLOCK_STAR);
-
-    Level push;
-    assert(level_load(&push, "levels/world_2/level_3.txt"));
-    pos = walk(&push, start_of(&push), "SSEEEEEEEEEE");
-    assert(pos.x == 10 && pos.z == 2);
-    assert(push.cells[1][11][2].type == BLOCK_CRATE);
+    Level level = ice_level();
+    Pos pos = walk(&level, (Pos){ 0, 1, 4 }, "EE");
+    assert(pos.x == 4 && level.cells[1][6][4].type == BLOCK_CRATE);
+    pos = walk(&level, (Pos){ 0, 1, 5 }, "EE");
+    assert(pos.x == 4 && level.cells[0][6][5].type == BLOCK_CRATE);
+    assert(level.cells[1][4][5].type == BLOCK_EMPTY && level.cells[1][6][5].type == BLOCK_EMPTY);
+    pos = walk(&level, (Pos){ 0, 1, 6 }, "E");
+    assert(pos.x == 1 && level.cells[1][6][6].type == BLOCK_CRATE);
+    pos = walk(&level, (Pos){ 0, 1, 7 }, "E");
+    assert(pos.x == 1 && level.cells[1][3][7].type == BLOCK_CRATE && level.cells[1][4][7].type == BLOCK_CRATE);
 }
 
 static bool has_free_neighbor(const Level *map, GridPos pad)
@@ -472,6 +454,16 @@ static void solve(const Level *start, SolverResult *result)
             MovePath path;
             if (movement_plan(&next, s.x, s.y, s.z, (Direction)d, &path)) {
                 movement_apply(&next, &path);
+                if (path.slide) {
+                    /* Lotus are picked up mid-slide: every crossed cell counts as reached. */
+                    int dx = (path.end_x > s.x) - (path.end_x < s.x);
+                    int dz = (path.end_z > s.z) - (path.end_z < s.z);
+                    for (int x = s.x, z = s.z; x != path.end_x || z != path.end_z; ) {
+                        x += dx;
+                        z += dz;
+                        result->reached[s.y][x][z] = true;
+                    }
+                }
                 n.x = path.end_x;
                 n.y = path.end_y;
                 n.z = path.end_z;
@@ -582,14 +574,14 @@ int main(void)
     test_input_direction();
     test_world_map();
     test_world_1_portal();
-    test_world_2_level_1();
-    test_world_2_level_2();
-    test_world_2_level_3();
+    test_ice_player_slides();
+    test_ice_crates();
     test_worlds_are_complete();
     test_level_size_limits();
     test_translations_are_complete();
     test_progress_counters();
     test_solver_rejects_impossible_level();
+    check_level_solvable("tests/levels/ice_solve.txt");
     test_every_level_is_solvable();
     test_key_rebind_swaps_conflict();
     printf("movement tests OK\n");

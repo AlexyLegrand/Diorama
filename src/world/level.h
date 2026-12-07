@@ -2,6 +2,7 @@
 #define LEVEL_H
 
 #include <stdbool.h>
+#include "raylib.h"
 #include "world/blocktype.h"
 
 #define LEVEL_MAX_WIDTH  12
@@ -54,6 +55,9 @@ typedef struct {
     Decor decor[LEVEL_MAX_DECOR];
     Cell cells[LEVEL_MAX_HEIGHT][LEVEL_MAX_WIDTH][LEVEL_MAX_DEPTH];
 } Level;
+
+/* Min and max cell of the non-empty cells (zero when the level is empty). */
+void level_bounds(const Level *level, Vector3 *min, Vector3 *max);
 
 bool level_load(Level *level, const char *path);
 
