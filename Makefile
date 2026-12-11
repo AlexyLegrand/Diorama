@@ -72,6 +72,7 @@ test:
 	$(CC) -Wall -Wextra -std=c99 -g -I$(SRC_DIR) $(INCS) $(TEST_SRC) -o test_movement$(EXE) $(LDFLAGS)
 	./test_movement$(EXE)
 	rm -f test_movement$(EXE)
+	python3 tests/check_glb_origin.py
 
 run: $(BIN)
 	./$(BIN)

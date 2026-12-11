@@ -69,7 +69,9 @@ bool platform_rotate(Level *level, GridPos player, PlatformMove *move)
         return false;
     }
     for (int i = 0; i < move->count; i++) {
-        if (!target_is_free(level, rotated(move->cells[i], move->pivot))) {
+        GridPos target = rotated(move->cells[i], move->pivot);
+        bool on_player = target.x == player.x && target.y == player.y && target.z == player.z;
+        if (on_player || !target_is_free(level, target)) {
             return false;
         }
     }

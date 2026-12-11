@@ -15,12 +15,12 @@ uv run tools/play.py "key Return" "wait 3.5" "shot map" "hold z 0.8" "burst walk
 | Step | Effect |
 |---|---|
 | `key NAME` | Press and release a key (X key names: `Return`, `Escape`, `space`, `z`, `Left`...) |
-| `hold NAME SECONDS` | Hold a key down |
+| `hold NAME[+NAME...] SECONDS` | Hold one or several keys down together (`hold z+d 0.6` walks a diagonal) |
 | `wait SECONDS` | Wait |
 | `shot NAME` | Save one screenshot `NAME.png` |
 | `burst NAME COUNT DELAY` | Save `COUNT` screenshots, `DELAY` seconds apart, to judge a movement |
 
-Options: `--level WORLD LEVEL` (start directly in a level, e.g. `--level 1 2`), `--out DIR` (screenshot folder), `--start SECONDS` (wait after the window appears, default 4),
+Options: `--level WORLD LEVEL` (start directly in a level, e.g. `--level 1 2`), `--map WORLD` (start on a world map), `--out DIR` (screenshot folder), `--start SECONDS` (wait after the window appears, default 4),
 `--keep-settings` (use your `settings.dat`; by default the game runs with default settings, windowed and in French,
 because screenshots do not work in fullscreen).
 Movement keys are physical positions: on AZERTY, forward is `z`.

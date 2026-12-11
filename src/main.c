@@ -1,3 +1,4 @@
+#include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "raylib.h"
@@ -42,9 +43,27 @@ int main(int argc, char **argv)
         && !game_start_level(&game, atoi(argv[2]) - 1, atoi(argv[3]) - 1)) {
         TraceLog(LOG_WARNING, "MAIN: level %s-%s not found", argv[2], argv[3]);
     }
+    if (argc == 3 && strcmp(argv[1], "--map") == 0 && !game_start_map(&game, atoi(argv[2]) - 1)) {
+        TraceLog(LOG_WARNING, "MAIN: map %s not found", argv[2]);
+    }
+    FILE *fps_log = NULL;
+    for (int i = 1; i + 1 < argc; i++) {
+        if (strcmp(argv[i], "--fps-log") == 0) {
+            fps_log = fopen(argv[i + 1], "a");
+        }
+    }
+    double fps_next = GetTime() + 1.0;
     while (!WindowShouldClose() && !game.quit) {
         game_update(&game);
         game_draw(&game);
+        if (fps_log && GetTime() >= fps_next) {
+            fprintf(fps_log, "%d\n", GetFPS());
+            fflush(fps_log);
+            fps_next += 1.0;
+        }
+    }
+    if (fps_log) {
+        fclose(fps_log);
     }
     game_unload(&game);
     CloseAudioDevice();

@@ -5,6 +5,7 @@
 #include "core/sfx.h"
 #include "core/camera.h"
 #include "render/dust.h"
+#include <assert.h>
 #include <string.h>
 #include <math.h>
 
@@ -21,17 +22,28 @@
 #define SLIDE_THUD_SQUASH 0.16f
 #define CLIMB_SPEED       1.5f
 #define CLIMB_SOUND_INTERVAL (1.0f / CLIMB_SPEED)
-#define BUMP_HARD_LOCK    1.0f
 #define CRATE_FALL_SPEED  5.0f
 #define PUSH_LEAN         0.2f
 #define LEAN_SPEED        10.0f
 #define CRANK_LEAN        (1.0f - PLAYER_SCALE)
 #define TURN_SPEED        18.0f
-#define WALK_START_FACTOR 0.45f
-#define WALK_ACCEL_TIME   0.18f
-#define INPUT_BUFFER_ZONE 0.35f
-#define EASE_OUT_ZONE     0.45f
-#define EASE_OUT_MIN      0.35f
+#define WALK_ACCEL        20.0f /* units/s^2: full speed in 0.125 s */
+#define WALK_DECEL        30.0f /* stop from full speed in about 0.08 s */
+#define WALK_TURN_SLOW    0.35f /* speed factor when facing 90 degrees away from the input, 1 when aligned */
+#define WALK_ANIM_MIN     0.15f /* below this speed the Idle animation plays */
+#define WALK_ANIM_RATE_MIN 0.4f /* walk animation playback never slower than this */
+#define STEP_DISTANCE     0.6f  /* one footstep sound and dust puff every 0.6 units walked */
+#define FACE_MIN_DOT      0.69f /* input must point at a face within about 46 degrees (diagonals count) */
+#define BUMP_MIN_DOT      0.9f
+#define COMMIT_TIME       0.12f /* push against a ladder, stairs, crate or crank this long to use it */
+#define ALIGN_SPEED       3.0f  /* units/s: sideways glide onto the lane while committing */
+#define ALIGN_DONE        0.01f
+#define BUMP_MIN_SPEED    (0.7f * WALK_SPEED)
+#define MAX_DT            (1.0f / 30.0f)
+#define PATH_END_SPEED    0.6f  /* share of WALK_SPEED kept when a held key walks on after a ladder or stairs */
+#define REVERSE_DOT       (-0.707f)
+#define CELEBRATE_EASE    12.0f
+#define SPEED_EPS         0.01f
 #define SQUASH_LAND       0.12f
 #define SQUASH_RECOVER    9.0f
 #define DUST_STEP_PUFFS   3
@@ -58,6 +70,9 @@ static const char *ANIM_NAMES[ANIM_COUNT] = {
     [ANIM_BUMP]       = "BumpLight",
     [ANIM_BUMP_HARD]  = "Bump",
 };
+
+static const int AXIS_X[4] = { [DIR_NORTH] = 0, [DIR_EAST] = 1, [DIR_SOUTH] = 0, [DIR_WEST] = -1 };
+static const int AXIS_Z[4] = { [DIR_NORTH] = -1, [DIR_EAST] = 0, [DIR_SOUTH] = 1, [DIR_WEST] = 0 };
 
 float player_model_angle(Direction dir)
 {
@@ -114,14 +129,20 @@ void player_place(Player *player, int x, int y, int z)
     player->cranking = false;
     player->bumping = false;
     player->bump_lock = 0.0f;
-    player->just_arrived = false;
     player->facing_angle = player_model_angle(player->dir);
     player->squash = 0.0f;
-    player->speed_factor = 1.0f;
     player->slide_thud = false;
     player->slide_puff_timer = 0.0f;
-    player->buffer_x = 0;
-    player->buffer_y = 0;
+    player->velocity = (Vector3){0};
+    player->input_held = false;
+    player->walking = false;
+    player->anim_rate = 1.0f;
+    player->free_turn = false;
+    player->commit_time = 0.0f;
+    player->commit_dir = -1;
+    player->commit_spent = false;
+    player->step_distance = 0.0f;
+    player->wall_bumped = false;
     player->windup = 0.0f;
     player->hop = 0.0f;
     player->idle_time = 0.0f;
@@ -184,47 +205,6 @@ void player_set_anim(Player *player, PlayerAnim anim)
     player->blend = 0.0f;
 }
 
-static void read_input(const Player *player, int *input_x, int *input_y)
-{
-    *input_x = 0;
-    *input_y = 0;
-    if (IsKeyDown(settings_key(ACTION_UP))) {
-        *input_y = 1;
-    } else if (IsKeyDown(settings_key(ACTION_DOWN))) {
-        *input_y = -1;
-    } else if (IsKeyDown(settings_key(ACTION_RIGHT))) {
-        *input_x = 1;
-    } else if (IsKeyDown(settings_key(ACTION_LEFT))) {
-        *input_x = -1;
-    } else {
-        *input_x = player->buffer_x;
-        *input_y = player->buffer_y;
-    }
-}
-
-/* Remembers a key tapped during the last part of a move, so the next move starts right after it. */
-static void buffer_input(Player *player)
-{
-    float done = ((float)player->path_index + player->segment_progress) / (float)player->path.count;
-
-    if (done < 1.0f - INPUT_BUFFER_ZONE) {
-        return;
-    }
-    if (IsKeyPressed(settings_key(ACTION_UP))) {
-        player->buffer_x = 0;
-        player->buffer_y = 1;
-    } else if (IsKeyPressed(settings_key(ACTION_DOWN))) {
-        player->buffer_x = 0;
-        player->buffer_y = -1;
-    } else if (IsKeyPressed(settings_key(ACTION_RIGHT))) {
-        player->buffer_x = 1;
-        player->buffer_y = 0;
-    } else if (IsKeyPressed(settings_key(ACTION_LEFT))) {
-        player->buffer_x = -1;
-        player->buffer_y = 0;
-    }
-}
-
 static float push_start_duration(const Player *player)
 {
     int index = player->anim_lookup[ANIM_PUSH_START];
@@ -278,15 +258,13 @@ static bool path_climbs(const MovePath *path)
     return false;
 }
 
-static void start_bump(Player *player, bool hard)
+static void start_bump(Player *player)
 {
-    PlayerAnim anim = hard ? ANIM_BUMP_HARD : ANIM_BUMP;
-
-    player_set_anim(player, anim);
+    player_set_anim(player, ANIM_BUMP);
     player->frame = 0.0f;
-    player->bump_anim = anim;
-    player->bumping = player->anim_lookup[anim] != -1;
-    player->bump_lock = (hard && player->bumping) ? BUMP_HARD_LOCK : 0.0f;
+    player->bump_anim = ANIM_BUMP;
+    player->bumping = player->anim_lookup[ANIM_BUMP] != -1;
+    player->bump_lock = 0.0f;
 }
 
 static bool bump_finished(const Player *player)
@@ -302,19 +280,6 @@ static Vector3 feet_position(const Player *player)
 
     feet.y -= 0.5f;
     return feet;
-}
-
-static float ease_out_factor(const Player *player, float remaining)
-{
-    int input_x;
-    int input_y;
-    bool last_segment = player->path_index == player->path.count - 1;
-
-    read_input(player, &input_x, &input_y);
-    if (!last_segment || input_x != 0 || input_y != 0 || remaining >= EASE_OUT_ZONE) {
-        return 1.0f;
-    }
-    return EASE_OUT_MIN + (1.0f - EASE_OUT_MIN) * (remaining / EASE_OUT_ZONE);
 }
 
 /* A slide ends with a thud only against something solid, not where the ice just ends or at the seed. */
@@ -334,72 +299,341 @@ static bool slide_ends_on_wall(const Level *level, const MovePath *path, Directi
     return level->cells[path->end_y][x][z].type != BLOCK_EMPTY;
 }
 
-static void try_start_move(Player *player, Level *level, float camera_yaw)
+static void footstep(Player *player, float distance)
 {
-    int input_x;
-    int input_y;
-    bool walked_into = player->just_arrived;
+    player->step_distance += distance;
+    if (player->step_distance >= STEP_DISTANCE) {
+        player->step_distance -= STEP_DISTANCE;
+        sfx_play(SFX_STEP);
+        dust_spawn(feet_position(player), 1);
+    }
+}
 
-    player->just_arrived = false;
-    read_input(player, &input_x, &input_y);
-    player->buffer_x = 0;
-    player->buffer_y = 0;
-    if (input_x == 0 && input_y == 0) {
-        return;
-    }
+/* Starts the planned player->path; from_rest adds the wind-up squash and puffs of a step taken from a standstill. */
+static void begin_path(Player *player, Level *level, Direction dir, bool from_rest)
+{
+    bool push = player->path.push;
 
-    Direction dir = movement_input_direction(camera_yaw, input_x, input_y);
-    if (!walked_into && player_is_idle(player) && dir == (Direction)((player->dir + 2) % 4)) {
-        player->dir = dir;
-        player->bump_lock = TURN_SPOT_TIME; /* quick turn, then the held key moves */
-        player->buffer_x = input_x;
-        player->buffer_y = input_y;
-        return;
-    }
-    player->dir = dir;
-    if (!movement_plan(level, player->x, player->y, player->z, dir, &player->path)) {
-        bool fresh_press = IsKeyPressed(settings_key(ACTION_UP)) || IsKeyPressed(settings_key(ACTION_LEFT))
-                           || IsKeyPressed(settings_key(ACTION_DOWN)) || IsKeyPressed(settings_key(ACTION_RIGHT));
-        player->crank_requested = (fresh_press || walked_into) && facing_crank(player, level, dir);
-        bool already_bumping = player->bumping && !bump_finished(player);
-        if ((fresh_press || walked_into) && !player->crank_requested && !already_bumping) {
-            sfx_play(SFX_BUMP);
-            start_bump(player, walked_into);
-        }
-        return;
-    }
-    if (player->path.push) {
+    if (push) {
         GridPos from = player->path.crate_from;
+        GridPos to = player->path.crate_to;
         player->crate_cell = level->cells[from.y][from.x][from.z];
         player->crate_position.x = (float)from.x;
         player->crate_position.y = (float)from.y;
         player->crate_position.z = (float)from.z;
         player->crate_moving = true;
         movement_apply(level, &player->path);
+        assert(!(to.x == player->x && to.y == player->y && to.z == player->z));
         if (!player->was_pushing) {
             player->push_wait = push_start_duration(player);
             sfx_play(SFX_PUSH_START);
         }
-    } else if (!path_climbs(&player->path)) {
-        sfx_play(SFX_STEP);
     }
     player->climb_sound_timer = 0.0f;
     player->slide_thud = slide_ends_on_wall(level, &player->path, dir);
     player->slide_puff_timer = 0.0f;
-    if (!walked_into) {
-        player->speed_factor = WALK_START_FACTOR;
-        player->windup = (player->path.push || player->path.slide) ? 0.0f : WINDUP_TIME;
-        if (player->path.slide) {
-            dust_spawn_snow(feet_position(player), SLIDE_START_PUFFS);
-        } else if (!player->path.push) {
-            dust_spawn(feet_position(player), DUST_STEP_PUFFS);
-        }
+    player->windup = (from_rest && !push && !player->path.slide) ? WINDUP_TIME : 0.0f;
+    if (player->path.slide) {
+        dust_spawn_snow(feet_position(player), SLIDE_START_PUFFS);
+    } else if (from_rest && !push) {
+        dust_spawn(feet_position(player), DUST_STEP_PUFFS);
+        player->step_distance = STEP_DISTANCE * 0.5f;
     }
+    player->dir = dir;
+    player->velocity = (Vector3){0};
+    player->free_turn = false;
+    player->walking = false;
+    player->commit_time = 0.0f;
+    player->commit_dir = -1;
     player->moving = true;
     player->bumping = false;
     player->path_index = 0;
     player->segment_start = player->position;
     player->segment_progress = 0.0f;
+}
+
+static bool any_key_pressed(void)
+{
+    return IsKeyPressed(settings_key(ACTION_UP)) || IsKeyPressed(settings_key(ACTION_LEFT))
+           || IsKeyPressed(settings_key(ACTION_DOWN)) || IsKeyPressed(settings_key(ACTION_RIGHT));
+}
+
+static bool on_ice_floor(const Level *level, const Player *player)
+{
+    return player->y > 0 && level->cells[player->y - 1][player->x][player->z].type == BLOCK_ICE;
+}
+
+/* On ice the grid rules stay: one key press, one grid move or slide. */
+static void update_ice(Player *player, Level *level, float camera_yaw, int input_x, int input_y)
+{
+    bool fresh_press = any_key_pressed();
+
+    player->free_turn = false;
+    player->walking = false;
+    player->velocity = (Vector3){0};
+    if (input_x == 0 && input_y == 0) {
+        return;
+    }
+    Direction dir = movement_input_direction(camera_yaw, input_x, input_y);
+    if (dir == (Direction)((player->dir + 2) % 4)) {
+        player->dir = dir;
+        player->bump_lock = TURN_SPOT_TIME; /* quick turn, then the held key moves */
+        return;
+    }
+    player->dir = dir;
+    if (!movement_plan(level, player->x, player->y, player->z, dir, &player->path)) {
+        player->crank_requested = fresh_press && facing_crank(player, level, dir);
+        if (fresh_press && !player->crank_requested && !(player->bumping && !bump_finished(player))) {
+            sfx_play(SFX_BUMP);
+            start_bump(player);
+        }
+        return;
+    }
+    begin_path(player, level, dir, fresh_press);
+}
+
+static Vector2 world_input(float camera_yaw, int input_x, int input_y)
+{
+    float move_x = -cosf(camera_yaw) * (float)input_y + sinf(camera_yaw) * (float)input_x;
+    float move_z = -sinf(camera_yaw) * (float)input_y - cosf(camera_yaw) * (float)input_x;
+    float length = sqrtf(move_x * move_x + move_z * move_z);
+
+    if (length < SPEED_EPS) {
+        return (Vector2){0};
+    }
+    return (Vector2){ move_x / length, move_z / length };
+}
+
+static Direction nearest_dir(float angle)
+{
+    static const Direction BY_QUARTER[4] = { DIR_SOUTH, DIR_EAST, DIR_NORTH, DIR_WEST };
+    int quarter = (int)floorf(angle / 90.0f + 0.5f);
+
+    return BY_QUARTER[((quarter % 4) + 4) % 4];
+}
+
+static int cell_index(float coord)
+{
+    return (int)floorf(coord + 0.5f);
+}
+
+/* A face worth waiting at: a crate to push, a ladder, stairs or a crank. */
+static bool is_grid_action(const Player *player, const Level *level, Direction dir)
+{
+    MovePath path;
+
+    if (facing_crank(player, level, dir)) {
+        return true;
+    }
+    return movement_plan(level, player->x, player->y, player->z, dir, &path)
+           && (path.push || path_climbs(&path) || path.end_y != player->y);
+}
+
+static Vector2 horizontal(Vector3 v)
+{
+    return (Vector2){ v.x, v.z };
+}
+
+static void apply_velocity(Player *player, Vector2 target, float rate, float dt)
+{
+    Vector2 diff = { target.x - player->velocity.x, target.y - player->velocity.z };
+    float length = sqrtf(diff.x * diff.x + diff.y * diff.y);
+    float step = rate * dt;
+
+    if (length <= step) {
+        player->velocity.x = target.x;
+        player->velocity.z = target.y;
+        return;
+    }
+    player->velocity.x += diff.x / length * step;
+    player->velocity.z += diff.y / length * step;
+}
+
+/* Walks the velocity for dt in safe substeps; returns what was hit. */
+static WalkResult walk_step(Player *player, const Level *level, float dt)
+{
+    WalkResult total = {0};
+    float dx = player->velocity.x * dt;
+    float dz = player->velocity.z * dt;
+    int steps = (int)ceilf(fmaxf(fabsf(dx), fabsf(dz)) / WALK_MAX_STEP);
+
+    for (int i = 0; i < steps && !total.crossed_ice; i++) {
+        WalkResult result = movement_walk(level, player->y, &player->position, dx / (float)steps, dz / (float)steps);
+        for (int d = 0; d < 4; d++) {
+            result.blocked[d] = result.blocked[d] || total.blocked[d];
+        }
+        total = result;
+    }
+    return total;
+}
+
+static void sync_cell(Player *player)
+{
+    player->x = cell_index(player->position.x);
+    player->z = cell_index(player->position.z);
+}
+
+/* Pushing toward a grid action: slide onto the lane, then play the planned path (or ask for the crank). */
+static void commit_action(Player *player, Level *level, Direction dir, float dt)
+{
+    bool along_x = dir == DIR_EAST || dir == DIR_WEST;
+    float lane = along_x ? (float)player->z : (float)player->x;
+    float offset = lane - (along_x ? player->position.z : player->position.x);
+    float shift = copysignf(fminf(ALIGN_SPEED * dt, fabsf(offset)), offset);
+    bool crank = facing_crank(player, level, dir);
+    bool chained = player->was_pushing && player->path.points[0].facing == dir;
+
+    if (player->commit_dir != (int)dir) {
+        player->commit_dir = (int)dir;
+        player->commit_time = 0.0f;
+    }
+    player->commit_time += dt;
+    player->dir = dir;
+    player->turn_goal = player_model_angle(dir);
+    if (shift != 0.0f) {
+        movement_walk(level, player->y, &player->position, along_x ? 0.0f : shift, along_x ? shift : 0.0f);
+    }
+    bool aligned = fabsf(offset) - fabsf(shift) <= ALIGN_DONE;
+    bool ready = (player->commit_time >= COMMIT_TIME || chained) && aligned && !(crank && player->commit_spent);
+    if (!ready) {
+        return;
+    }
+    if (along_x) {
+        player->position.z = lane;
+    } else {
+        player->position.x = lane;
+    }
+    player->velocity = (Vector3){0};
+    player->commit_time = 0.0f;
+    player->commit_dir = -1;
+    if (crank) {
+        player->crank_requested = true;
+        player->commit_spent = true;
+    } else if (movement_plan(level, player->x, player->y, player->z, dir, &player->path)) {
+        begin_path(player, level, dir, false);
+    }
+}
+
+/* The blocked face Sprout pushes toward most directly, or -1. */
+static int faced_block(const WalkResult *hit, Vector2 want, float *best_dot)
+{
+    int best = -1;
+
+    *best_dot = 0.0f;
+    for (int d = 0; d < 4; d++) {
+        float dot = want.x * (float)AXIS_X[d] + want.y * (float)AXIS_Z[d];
+        if (hit->blocked[d] && dot >= FACE_MIN_DOT && dot > *best_dot + 0.001f) {
+            best = d;
+            *best_dot = dot;
+        }
+    }
+    return best;
+}
+
+static void settle_contact(Player *player, Level *level, const WalkResult *hit, Vector2 want, float speed, float dt)
+{
+    float dot;
+    int face = faced_block(hit, want, &dot);
+
+    if (face >= 0 && is_grid_action(player, level, (Direction)face)) {
+        commit_action(player, level, (Direction)face, dt);
+        return;
+    }
+    player->commit_time = 0.0f;
+    player->commit_dir = -1;
+    if (face < 0) {
+        player->wall_bumped = false;
+        return;
+    }
+    bool already_bumping = player->bumping && !bump_finished(player);
+    if (dot >= BUMP_MIN_DOT && !player->wall_bumped && speed >= BUMP_MIN_SPEED && !already_bumping) {
+        sfx_play(SFX_BUMP);
+        start_bump(player);
+        player->wall_bumped = true;
+    }
+}
+
+/* Free walking on a flat floor: velocity, collision, footsteps, then grid actions and ice at the contacts. */
+static void update_free(Player *player, Level *level, Vector2 want, bool fresh, float dt)
+{
+    bool has_input = want.x != 0.0f || want.y != 0.0f;
+    float speed = Vector2Length(horizontal(player->velocity));
+
+    if (!player->free_turn) {
+        player->turn_goal = player_model_angle(player->dir);
+        player->free_turn = true;
+    }
+    if (has_input) {
+        float angle = atan2f(want.x, want.y) * RAD2DEG;
+        float align = want.x * sinf(player->facing_angle * DEG2RAD) + want.y * cosf(player->facing_angle * DEG2RAD);
+        player->turn_goal = angle < 0.0f ? angle + 360.0f : angle;
+        player->dir = nearest_dir(player->turn_goal);
+        if (fresh && speed < SPEED_EPS && align < REVERSE_DOT) {
+            player->bump_lock = TURN_SPOT_TIME; /* quick turn in place, then the held key walks */
+            return;
+        }
+        if (fresh && speed < SPEED_EPS && player->windup <= 0.0f) {
+            player->windup = WINDUP_TIME;
+            dust_spawn(feet_position(player), DUST_STEP_PUFFS);
+            player->step_distance = STEP_DISTANCE * 0.5f;
+        }
+    }
+    if (player->windup > 0.0f) {
+        player->windup -= dt;
+        player->squash = WINDUP_SQUASH;
+        player->walking = false;
+        return;
+    }
+    if (player->was_pushing && (!has_input || want.x * (float)AXIS_X[player->path.points[0].facing]
+                                                 + want.y * (float)AXIS_Z[player->path.points[0].facing] < FACE_MIN_DOT)) {
+        player->was_pushing = false;
+    }
+    if (!has_input) {
+        player->commit_spent = false;
+    }
+    float facing_dot = want.x * sinf(player->facing_angle * DEG2RAD) + want.y * cosf(player->facing_angle * DEG2RAD);
+    float slow = WALK_TURN_SLOW + (1.0f - WALK_TURN_SLOW) * fmaxf(0.0f, facing_dot);
+    Vector2 target = { want.x * WALK_SPEED * slow, want.y * WALK_SPEED * slow };
+    apply_velocity(player, target, has_input ? WALK_ACCEL : WALK_DECEL, dt);
+    if (player->commit_dir >= 0) {
+        bool along_x = player->commit_dir == DIR_EAST || player->commit_dir == DIR_WEST;
+        if (along_x) {
+            player->velocity.z = 0.0f;
+        } else {
+            player->velocity.x = 0.0f;
+        }
+    }
+    float pre_clamp_speed = Vector2Length(horizontal(player->velocity));
+    Vector3 start = player->position;
+    WalkResult hit = walk_step(player, level, dt);
+    for (int d = 0; d < 4; d++) {
+        if (hit.blocked[d] && (d == DIR_EAST || d == DIR_WEST)) {
+            player->velocity.x = 0.0f;
+        } else if (hit.blocked[d]) {
+            player->velocity.z = 0.0f;
+        }
+    }
+    footstep(player, Vector2Distance(horizontal(start), horizontal(player->position)));
+    if (hit.crossed_ice) {
+        player->x = hit.from.x;
+        player->z = hit.from.z;
+        if (movement_plan(level, hit.from.x, player->y, hit.from.z, hit.cross_dir, &player->path)) {
+            assert(!player->path.push);
+            begin_path(player, level, hit.cross_dir, false);
+        } else {
+            player->position.x = (float)hit.from.x;
+            player->position.z = (float)hit.from.z;
+        }
+        return;
+    }
+    sync_cell(player);
+    settle_contact(player, level, &hit, want, pre_clamp_speed, dt);
+    if (player->moving) {
+        return;
+    }
+    float now = Vector2Length(horizontal(player->velocity));
+    player->walking = now >= WALK_ANIM_MIN;
+    player->anim_rate = fmaxf(WALK_ANIM_RATE_MIN, now / WALK_SPEED);
 }
 
 static void sync_push_frame(Player *player)
@@ -482,7 +716,7 @@ static void advance_move(Player *player, float dt)
         player_set_anim(player, ANIM_PUSH_START);
         return;
     }
-    buffer_input(player);
+    player->anim_rate = 1.0f;
     PlayerAnim anim = ANIM_WALK;
     if (target.climbing) {
         anim = ANIM_CLIMB;
@@ -499,9 +733,6 @@ static void advance_move(Player *player, float dt)
             dust_spawn_snow(feet_position(player), 1);
             player->slide_puff_timer = SLIDE_PUFF_INTERVAL;
         }
-    } else if (!target.climbing && !player->path.push) {
-        player->speed_factor = fminf(1.0f, player->speed_factor + dt / WALK_ACCEL_TIME);
-        speed *= player->speed_factor * ease_out_factor(player, (1.0f - player->segment_progress) * length);
     }
     if (length > 0.0f) {
         player->segment_progress += speed * dt / length;
@@ -512,8 +743,14 @@ static void advance_move(Player *player, float dt)
     if (anim == ANIM_PUSH) {
         sync_push_frame(player);
     }
+    Vector3 before = player->position;
+    bool stepping = !sliding && !target.climbing && !player->path.push;
+
     if (player->segment_progress < 1.0f) {
         player->position = Vector3Lerp(player->segment_start, target.position, player->segment_progress);
+        if (stepping) {
+            footstep(player, Vector3Distance(before, player->position));
+        }
         if (player->crate_moving) {
             GridPos from = player->path.crate_from;
             Vector3 crate_from = { (float)from.x, (float)from.y, (float)from.z };
@@ -522,13 +759,15 @@ static void advance_move(Player *player, float dt)
         return;
     }
     player->position = target.position;
+    if (stepping) {
+        footstep(player, Vector3Distance(before, player->position));
+    }
     player->segment_start = target.position;
     player->segment_progress = 0.0f;
     player->path_index++;
     if (player->path_index >= player->path.count) {
         player->moving = false;
         player->was_pushing = player->path.push;
-        player->just_arrived = true;
         finish_crate_slide(player);
         if (player->path.slide) {
             dust_spawn_snow(feet_position(player), SLIDE_STOP_PUFFS);
@@ -536,6 +775,10 @@ static void advance_move(Player *player, float dt)
                 sfx_play(SFX_BUMP);
                 player->squash = SLIDE_THUD_SQUASH;
             }
+        }
+        if (player->input_held && !player->path.slide) {
+            player->velocity.x = player->input_dir.x * WALK_SPEED * PATH_END_SPEED;
+            player->velocity.z = player->input_dir.y * WALK_SPEED * PATH_END_SPEED;
         }
         bool changed_floor = player->path.end_y != player->y;
         player->x = player->path.end_x;
@@ -618,7 +861,8 @@ static void update_animation(Player *player, float dt)
     bool sliding = player->current == ANIM_WALK && player->moving && player->path.slide;
     bool frame_driven_by_move = pushing || cranking || sliding;
     if (!frame_driven_by_move) {
-        player->frame = advance_frame(player->frame, current, dt, anim_loops(player->current));
+        float rate = (player->current == ANIM_WALK && !player->moving) ? player->anim_rate : 1.0f;
+        player->frame = advance_frame(player->frame, current, dt * rate, anim_loops(player->current));
     }
 
     if (player->blend >= 1.0f) {
@@ -639,12 +883,13 @@ static void turn_toward(Player *player, float target, float dt)
 {
     float delta = fmodf(target - player->facing_angle + 540.0f, 360.0f) - 180.0f;
 
-    player->facing_angle += delta * fminf(1.0f, TURN_SPEED * dt);
+    player->facing_angle = fmodf(player->facing_angle + delta * fminf(1.0f, TURN_SPEED * dt) + 360.0f, 360.0f);
 }
 
 static void update_fidget(Player *player, bool can_move, float dt)
 {
-    bool resting = can_move && player_is_idle(player) && !player->cranking && !player->bumping && !player->celebrating;
+    bool resting = can_move && player_is_idle(player) && !player->cranking && !player->bumping && !player->celebrating
+                   && !player->input_held && !player->walking;
 
     player->idle_time = resting ? player->idle_time + dt : 0.0f;
     player->fidget = 0.0f;
@@ -658,35 +903,51 @@ static void update_fidget(Player *player, bool can_move, float dt)
     }
     if (!player->moving) {
         player->hop = 0.0f;
-        player->windup = 0.0f;
+    }
+}
+
+static void celebrate_settle(Player *player, float dt)
+{
+    float ease = 1.0f - expf(-CELEBRATE_EASE * dt);
+
+    player->velocity = (Vector3){0};
+    if (player->current == ANIM_VICTORY) {
+        player->position.x += ((float)player->x - player->position.x) * ease;
+        player->position.z += ((float)player->z - player->position.z) * ease;
     }
 }
 
 void player_update(Player *player, Level *level, float camera_yaw, bool can_move)
 {
     float dt = GetFrameTime();
+    int input_x = can_move ? (int)IsKeyDown(settings_key(ACTION_RIGHT)) - (int)IsKeyDown(settings_key(ACTION_LEFT)) : 0;
+    int input_y = can_move ? (int)IsKeyDown(settings_key(ACTION_UP)) - (int)IsKeyDown(settings_key(ACTION_DOWN)) : 0;
+    Vector2 want = world_input(camera_yaw, input_x, input_y);
+    bool has_input = want.x != 0.0f || want.y != 0.0f;
+    bool fresh = has_input && !player->input_held;
 
+    player->input_dir = want;
+    player->input_held = has_input;
     player->crank_requested = false;
-    turn_toward(player, player_model_angle(player->dir), dt);
+    player->walking = false;
+    turn_toward(player, player->free_turn ? player->turn_goal : player_model_angle(player->dir), dt);
     player->squash -= player->squash * fminf(1.0f, SQUASH_RECOVER * dt);
     update_fidget(player, can_move, dt);
     player->crate_bounce_age += dt;
     player->crate_bounce = player->crate_bounce && player->crate_bounce_age < CRATE_BOUNCE_TIME;
     if (player->celebrating) {
+        celebrate_settle(player, dt);
         update_animation(player, dt);
         return;
     }
     if (player->bump_lock > 0.0f) {
         player->bump_lock -= dt;
     }
-    if (!can_move) {
-        player->buffer_x = 0;
-        player->buffer_y = 0;
-    }
-    if (can_move && !player->moving && !player->crate_moving && player->bump_lock <= 0.0f) {
-        try_start_move(player, level, camera_yaw);
-        if (!player->moving) {
-            player->was_pushing = false;
+    if (!player->moving && !player->crate_moving && !player->cranking && player->bump_lock <= 0.0f) {
+        if (on_ice_floor(level, player)) {
+            update_ice(player, level, camera_yaw, input_x, input_y);
+        } else {
+            update_free(player, level, want, fresh, fminf(dt, MAX_DT));
         }
     }
     float lean_target = (player->moving && player->path.push) ? PUSH_LEAN : 0.0f;
@@ -707,7 +968,7 @@ void player_update(Player *player, Level *level, float camera_yaw, bool can_move
         player_set_anim(player, player->bump_anim);
     } else {
         player->bumping = false;
-        player_set_anim(player, ANIM_IDLE);
+        player_set_anim(player, player->walking ? ANIM_WALK : ANIM_IDLE);
         if (player->crate_moving) {
             update_crate_fall(player, dt);
         }

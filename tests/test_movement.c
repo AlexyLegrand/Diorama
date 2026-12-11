@@ -11,6 +11,7 @@
 #include <string.h>
 #include <stdlib.h>
 #include <stdint.h>
+#include <math.h>
 
 typedef struct {
     int x;
@@ -553,6 +554,163 @@ static void test_every_level_is_solvable(void)
     }
 }
 
+static bool standable(const Level *level, int x, int y, int z)
+{
+    bool inside = x >= 0 && x < level->width && y > 0 && y < level->height && z >= 0 && z < level->depth;
+
+    if (!inside) {
+        return false;
+    }
+    BlockType type = level->cells[y][x][z].type;
+    return (type == BLOCK_EMPTY || type == BLOCK_STAR || type == BLOCK_LADDER)
+           && BLOCK_INFO[level->cells[y - 1][x][z].type].walkable_on;
+}
+
+static bool icy(const Level *level, int x, int y, int z)
+{
+    return level->cells[y - 1][x][z].type == BLOCK_ICE;
+}
+
+static int cell_index(float coord)
+{
+    return (int)floorf(coord + 0.5f);
+}
+
+static void walk_units(const Level *level, int y, Vector3 *pos, float dx, float dz, float length, WalkResult *last)
+{
+    int steps = (int)ceilf(length / 0.05f);
+
+    for (int i = 0; i < steps; i++) {
+        *last = movement_walk(level, y, pos, dx * 0.05f, dz * 0.05f);
+        if (last->crossed_ice) {
+            return;
+        }
+    }
+}
+
+static void test_walk_collision(void)
+{
+    Level level;
+    Vector3 pos;
+    WalkResult result = {0};
+
+    assert(level_load(&level, "tests/levels/mechanics_1.txt"));
+    pos = (Vector3){ (float)level.start_x, (float)level.start_y, (float)level.start_z };
+    walk_units(&level, level.start_y, &pos, 0.0f, -1.0f, 3.0f, &result);
+    assert(fabsf(pos.z - (2.5f + WALK_WALL_RADIUS)) < 1e-3f && result.blocked[DIR_NORTH]);
+    pos = (Vector3){ (float)level.start_x, (float)level.start_y, (float)level.start_z };
+    walk_units(&level, level.start_y, &pos, 0.0f, 1.0f, 3.0f, &result);
+    assert(fabsf(pos.z - (4.5f - WALK_EDGE_RADIUS)) < 1e-3f && result.blocked[DIR_SOUTH]);
+    assert(!result.blocked[DIR_NORTH] && !result.blocked[DIR_EAST]);
+}
+
+static void test_walk_no_corner_cut(void)
+{
+    Level level;
+    Vector3 pos = { 0.0f, 1.0f, 0.0f };
+
+    assert(level_parse(&level, "###\n###\n###\n\n@#.\n#..\n...", "corner"));
+    for (int i = 0; i < 40; i++) {
+        movement_walk(&level, 1, &pos, 0.05f, 0.05f);
+        assert(cell_index(pos.x) == 0 && cell_index(pos.z) == 0);
+    }
+}
+
+static void test_walk_lane_assist(void)
+{
+    Level level;
+    Vector3 pos;
+    WalkResult result = {0};
+
+    assert(level_parse(&level, "#####\n#####\n#####\n#####\n#####\n\n..###\n..###\n@....\n..###\n..###", "mouth"));
+    pos = (Vector3){ 0.0f, 1.0f, 2.35f };
+    walk_units(&level, 1, &pos, 1.0f, 0.0f, 3.0f, &result);
+    assert(cell_index(pos.x) >= 3 && cell_index(pos.z) == 2);
+}
+
+static void test_walk_graph_matches_grid_level(const Level *level)
+{
+    static const int DX[4] = { 0, 1, 0, -1 };
+    static const int DZ[4] = { -1, 0, 1, 0 };
+
+    for (int y = 1; y < level->height; y++) {
+        for (int x = 0; x < level->width; x++) {
+            for (int z = 0; z < level->depth; z++) {
+                if (!standable(level, x, y, z) || icy(level, x, y, z)) {
+                    continue;
+                }
+                for (int d = 0; d < 4; d++) {
+                    Vector3 pos = { (float)x, (float)y, (float)z };
+                    WalkResult result = {0};
+                    int nx = x + DX[d];
+                    int nz = z + DZ[d];
+                    walk_units(level, y, &pos, (float)DX[d], (float)DZ[d], 1.0f, &result);
+                    bool open = standable(level, nx, y, nz);
+                    int end_x = cell_index(pos.x);
+                    int end_z = cell_index(pos.z);
+                    if (result.crossed_ice) {
+                        assert(open && result.from.x == x && result.from.z == z);
+                    } else if (open) {
+                        assert(end_x == nx && end_z == nz);
+                    } else {
+                        assert(end_x == x && end_z == z);
+                    }
+                }
+            }
+        }
+    }
+}
+
+static void test_walk_fuzz_level(const Level *level)
+{
+    int y = level->start_y;
+
+    for (int walkn = 0; walkn < 2000; walkn++) {
+        Vector3 pos = { (float)level->start_x, (float)y, (float)level->start_z };
+        for (int i = 0; i < 200; i++) {
+            float angle = (float)(rand() % 8) * (PI / 4.0f);
+            float length = 0.2f * (float)(rand() % 100 + 1) / 100.0f;
+            WalkResult result = movement_walk(level, y, &pos, cosf(angle) * length, sinf(angle) * length);
+            assert(standable(level, cell_index(pos.x), y, cell_index(pos.z)));
+            if (result.crossed_ice) {
+                pos.x = (float)cell_index(pos.x);
+                pos.z = (float)cell_index(pos.z);
+            }
+        }
+    }
+}
+
+static void for_each_level(void (*check)(const Level *level))
+{
+    WorldInfo worlds[WORLD_MAX];
+    int count = worlds_load(worlds, WORLD_MAX, "levels/worlds.txt");
+
+    for (int w = 0; w < count; w++) {
+        char path[WORLD_PATH_MAX];
+        Level map;
+        world_level_path(&worlds[w], WORLD_MAP, path, sizeof(path));
+        assert(level_load(&map, path));
+        check(&map);
+        for (int i = 0; i < map.entrance_count; i++) {
+            Level level;
+            world_level_path(&worlds[w], i, path, sizeof(path));
+            assert(level_load(&level, path));
+            check(&level);
+        }
+    }
+}
+
+static void test_walk_graph_matches_grid(void)
+{
+    for_each_level(test_walk_graph_matches_grid_level);
+}
+
+static void test_walk_fuzz(void)
+{
+    srand(12345u);
+    for_each_level(test_walk_fuzz_level);
+}
+
 static void test_key_rebind_swaps_conflict(void)
 {
     settings_reset_keys();
@@ -584,6 +742,11 @@ int main(void)
     check_level_solvable("tests/levels/ice_solve.txt");
     test_every_level_is_solvable();
     test_key_rebind_swaps_conflict();
+    test_walk_collision();
+    test_walk_no_corner_cut();
+    test_walk_lane_assist();
+    test_walk_graph_matches_grid();
+    test_walk_fuzz();
     printf("movement tests OK\n");
     return 0;
 }

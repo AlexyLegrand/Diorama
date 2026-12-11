@@ -1,4 +1,5 @@
 #include "world/movement.h"
+#include <assert.h>
 #include <math.h>
 
 static const int DIR_DX[4] = {
@@ -289,4 +290,101 @@ Direction movement_input_direction(float camera_yaw, int input_x, int input_y)
 
     static const Direction QUARTER_TO_DIR[4] = { DIR_EAST, DIR_SOUTH, DIR_WEST, DIR_NORTH };
     return QUARTER_TO_DIR[index];
+}
+
+#define WALK_EPS 1e-4f
+
+static int cell_of(float coord)
+{
+    return (int)floorf(coord + 0.5f);
+}
+
+/* Footprint radius against a cell Sprout cannot stand in: a solid wall or a drop. */
+static float blocker_radius(const Level *level, int x, int y, int z)
+{
+    bool wall = in_bounds(level, x, y, z) && !is_passable(level, x, y, z);
+
+    return wall ? WALK_WALL_RADIUS : WALK_EDGE_RADIUS;
+}
+
+/* Moves axis a (0 = x, 1 = z) of c by delta, then pulls it back to the face of every blocking cell it overlaps. */
+static bool move_axis(const Level *level, int y, float c[2], int a, float delta)
+{
+    int o = 1 - a;
+    float target = c[a] + delta;
+    bool blocked = false;
+
+    if (delta == 0.0f) {
+        return false;
+    }
+    for (int i = cell_of(target - WALK_WALL_RADIUS); i <= cell_of(target + WALK_WALL_RADIUS); i++) {
+        for (int j = cell_of(c[o] - WALK_WALL_RADIUS); j <= cell_of(c[o] + WALK_WALL_RADIUS); j++) {
+            int cell[2];
+            cell[a] = i;
+            cell[o] = j;
+            if (can_stand(level, cell[0], y, cell[1]) || ((delta > 0.0f) ? (float)i <= c[a] : (float)i >= c[a])) {
+                continue;
+            }
+            float r = blocker_radius(level, cell[0], y, cell[1]);
+            if (fabsf(c[o] - (float)j) >= 0.5f + r - WALK_EPS || fabsf(target - (float)i) >= 0.5f + r - WALK_EPS) {
+                continue;
+            }
+            target = (delta > 0.0f) ? (float)i - 0.5f - r : (float)i + 0.5f + r;
+            blocked = true;
+        }
+    }
+    c[a] = target;
+    return blocked;
+}
+
+/* A blocked step whose straight-ahead cell is free hit a diagonal corner: slide toward the lane and retry. */
+static bool walk_axis(const Level *level, int y, float c[2], int a, float delta)
+{
+    float before[2] = { c[0], c[1] };
+    int o = 1 - a;
+
+    if (!move_axis(level, y, c, a, delta)) {
+        return false;
+    }
+    int ahead[2] = { cell_of(before[0]), cell_of(before[1]) };
+    float gap = (float)ahead[o] - before[o];
+    ahead[a] += (delta > 0.0f) ? 1 : -1;
+    if (!can_stand(level, ahead[0], y, ahead[1]) || gap == 0.0f) {
+        return true;
+    }
+    c[0] = before[0];
+    c[1] = before[1];
+    c[o] += copysignf(fminf(fabsf(delta), fabsf(gap)), gap);
+    move_axis(level, y, c, a, delta);
+    return false;
+}
+
+WalkResult movement_walk(const Level *level, int y, Vector3 *position, float dx, float dz)
+{
+    WalkResult result = {0};
+    float c[2] = { position->x, position->z };
+    float delta[2] = { dx, dz };
+    static const Direction DIRS[2][2] = { { DIR_WEST, DIR_EAST }, { DIR_NORTH, DIR_SOUTH } };
+
+    bool was_free = can_stand(level, cell_of(c[0]), y, cell_of(c[1]));
+
+    assert(fabsf(dx) <= WALK_MAX_STEP && fabsf(dz) <= WALK_MAX_STEP);
+    for (int a = 0; a < 2; a++) {
+        GridPos before = { cell_of(c[0]), y, cell_of(c[1]) };
+        Direction dir = DIRS[a][delta[a] > 0.0f];
+        if (walk_axis(level, y, c, a, delta[a])) {
+            result.blocked[dir] = true;
+        }
+        GridPos after = { cell_of(c[0]), y, cell_of(c[1]) };
+        if ((after.x != before.x || after.z != before.z) && on_ice(level, after.x, y, after.z)) {
+            result.crossed_ice = true;
+            result.from = before;
+            result.cross_dir = dir;
+            break;
+        }
+    }
+    position->x = c[0];
+    position->z = c[1];
+    assert(!was_free || can_stand(level, cell_of(c[0]), y, cell_of(c[1])));
+    return result;
 }

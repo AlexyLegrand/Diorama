@@ -843,6 +843,16 @@ void game_unload(Game *g)
     unload_assets();
 }
 
+bool game_start_map(Game *g, int world)
+{
+    if (world < 0 || world >= g->world_count || !load_world(g, world)) {
+        return false;
+    }
+    ui_title_card_start(world_name(&g->worlds[g->world]), 0);
+    g->state = STATE_MAP;
+    return true;
+}
+
 bool game_start_level(Game *g, int world, int level)
 {
     if (world < 0 || world >= g->world_count || !load_world(g, world) || level < 0 || level >= g->level_count) {

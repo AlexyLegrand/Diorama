@@ -770,9 +770,11 @@ static void draw_hud_number(const char *text, int x, int y, int size)
 {
     int outline = ui_px(HUD_NUMBER_OUTLINE);
 
-    for (int dx = -outline; dx <= outline; dx += outline) {
-        for (int dy = -outline; dy <= outline; dy += outline) {
-            ui_text(text, x + dx, y + dy, size, HUD_OUTLINE_COLOR);
+    for (int dx = -outline; dx <= outline; dx++) {
+        for (int dy = -outline; dy <= outline; dy++) {
+            if (dx * dx + dy * dy <= outline * outline) {
+                ui_text(text, x + dx, y + dy, size, HUD_OUTLINE_COLOR);
+            }
         }
     }
     ui_text(text, x, y, size, HUD_NUMBER_COLOR);

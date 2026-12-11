@@ -8,7 +8,7 @@ import subprocess
 import sys
 import time
 
-from Xlib import X, XK, display
+from Xlib import X, XK, display, protocol
 from Xlib.ext import xtest
 
 WINDOW_TIMEOUT = 15.0
@@ -48,7 +48,20 @@ def keycode(dpy, name):
     return code
 
 
+def has_focus(dpy, window):
+    active = dpy.screen().root.get_full_property(dpy.intern_atom("_NET_ACTIVE_WINDOW"), X.AnyPropertyType)
+    return active is not None and active.value[0] == window.id
+
+
 def send(dpy, window, code, pressed):
+    if not has_focus(dpy, window):
+        # The window manager may refuse focus (another window is active): deliver the key to the window directly.
+        kind = protocol.event.KeyPress if pressed else protocol.event.KeyRelease
+        event = kind(time=X.CurrentTime, root=dpy.screen().root, window=window, same_screen=1, child=X.NONE,
+                     root_x=1, root_y=1, event_x=1, event_y=1, state=0, detail=code)
+        window.send_event(event, event_mask=X.KeyPressMask if pressed else X.KeyReleaseMask, propagate=False)
+        dpy.sync()
+        return
     window.set_input_focus(X.RevertToParent, X.CurrentTime)
     dpy.sync()
     xtest.fake_input(dpy, X.KeyPress if pressed else X.KeyRelease, code)
@@ -69,10 +82,12 @@ def run_step(dpy, window, out, step):
         time.sleep(0.05)
         send(dpy, window, code, False)
     elif action == "hold":
-        code = keycode(dpy, parts[1])
-        send(dpy, window, code, True)
+        codes = [keycode(dpy, name) for name in parts[1].split("+")]
+        for code in codes:
+            send(dpy, window, code, True)
         time.sleep(float(parts[2]))
-        send(dpy, window, code, False)
+        for code in codes:
+            send(dpy, window, code, False)
     elif action == "wait":
         time.sleep(float(parts[1]))
     elif action == "shot":
@@ -109,6 +124,7 @@ def main():
     parser.add_argument("--out", default="tools/out", help="folder for screenshots")
     parser.add_argument("--start", type=float, default=4.0, help="seconds to wait after the window appears")
     parser.add_argument("--level", nargs=2, metavar=("WORLD", "LEVEL"), help="start directly in a level (1-based)")
+    parser.add_argument("--map", metavar="WORLD", help="start directly on a world map (1-based)")
     parser.add_argument("--keep-settings", action="store_true", help="use your settings.dat (fullscreen breaks captures)")
     parser.add_argument("steps", nargs="+")
     args = parser.parse_args()
@@ -117,7 +133,7 @@ def main():
     saved = backup_saves()
     if not args.keep_settings and os.path.exists("settings.dat"):
         os.remove("settings.dat")
-    command = ["./diorama"] + (["--level"] + args.level if args.level else [])
+    command = ["./diorama"] + (["--level"] + args.level if args.level else []) + (["--map", args.map] if args.map else [])
     game = subprocess.Popen(command, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         dpy = display.Display()

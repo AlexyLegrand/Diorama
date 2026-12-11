@@ -91,6 +91,7 @@ void game_draw(Game *g);
 
 void game_unload(Game *g);
 
+bool game_start_map(Game *g, int world);
 bool game_start_level(Game *g, int world, int level);
 
 float game_fade(const Game *g);

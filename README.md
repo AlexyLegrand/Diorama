@@ -2,7 +2,8 @@
 
 A 3D voxel puzzle game written in C99 with [raylib](https://www.raylib.com/).
 Guide Sprout through small floating dioramas: push crates, climb stairs and ladders,
-turn cranks to move platforms, and reach the golden seed.
+turn cranks to move platforms, slide on ice, and reach the golden seed.
+Two worlds so far: **Prairie** (4 levels) and **Banquise** (8 levels, ice and snow).
 
 ## Build and run
 
@@ -26,7 +27,7 @@ MSYS2 DLLs, so launch it from there rather than by double-clicking).
 ```sh
 make        # build ./diorama (diorama.exe on Windows)
 make run    # build and launch
-make test   # movement tests
+make test   # movement and ice tests, level solver, i18n check
 make clean  # remove obj/ (fclean also removes the binary)
 ```
 
@@ -36,7 +37,7 @@ Run the game from the project root (it loads `levels/` and `assets/` with relati
 
 | Action | Default key | Mouse |
 |---|---|---|
-| Move | W A S D (Z Q S D on AZERTY) | |
+| Move (free walking, two keys for diagonals; walk into a crate, ladder, stairs or crank to use it) | W A S D (Z Q S D on AZERTY) | |
 | Restart level | R | |
 | Rotate / tilt camera | Arrow keys | |
 | Zoom | | Wheel |
@@ -45,7 +46,7 @@ Run the game from the project root (it loads `levels/` and `assets/` with relati
 | Pause / back | Escape | Right click (settings) |
 | Level editor (in a level or on the map) | F2 | |
 
-Settings (saved to `settings.dat`; game progress goes to `progress.dat`): language (French or English), music volume, sound effects volume, fullscreen, FPS counter, mouse on/off in menus,
+Settings (saved to `settings.dat`; game progress goes to `progress.dat`): language (French or English), music volume, sound effects volume, fullscreen, FPS counter, mouse on/off in menus, camera shake,
 and rebindable movement and restart keys.
 
 ## Music
@@ -59,18 +60,18 @@ and rebindable movement and restart keys.
 
 ```
 src/
-  core/       orbit camera, settings, progress save, sound effects
+  core/       orbit camera, settings, progress save, sound effects, i18n, per-world asset paths
   world/      level loading, movement, platforms, block types
-  render/     blocks, lighting, vegetation, sky, backdrop, 3D title logo, rocket
+  render/     blocks, lighting, shadows, post-processing, vegetation, sky, backdrop, snow, 3D title logo, rocket
   entities/   player, crank
   game/       game states, worlds, menus (title, pause, victory), update and rendering
   ui/         menus, HUD, settings screen, font and text drawing
 levels/       worlds.txt, title scene, one folder per world (map + levels, .txt and .sky)
 assets/       .glb models and Blender sources, music and sound effects (assets/music/),
-              logo, rocket, font (assets/fonts/)
+              logo, rocket, font (assets/fonts/), per-world overrides (assets/worlds/)
 tests/        unit tests and test levels
 tools/        game driving, Blender export and model inspection (see tools/README.md)
-docs/         references (screenshots and notes from other games)
+docs/         references (notes from other games) and feature specs (docs/specs/)
 ```
 
 ## Level editor
@@ -89,6 +90,8 @@ Press **F2** in a level or on a world map to edit it in place:
 
 `make test` runs a solver on every level: the golden seed, every lotus and every map entrance must be reachable.
 To open a level directly: `./diorama --level WORLD LEVEL` (for example `./diorama --level 1 2`).
+To open a world map directly: `./diorama --map WORLD`.
+To log the FPS once per second (one integer per line): `./diorama --fps-log FILE`.
 
 ## Languages
 
@@ -112,6 +115,7 @@ from bottom to top. Each layer is a grid of characters (max 12 wide Ã— 10 high Ã
 | `.` | empty | `T` | round tree |
 | `@` | player start | `P` | pine tree |
 | `#` | ground | `B` | bush |
+| `i` | ice (Sprout slides until blocked) | | |
 | `c` | crate | `F` | fern |
 | `*` | golden seed (goal) | `g` | grass |
 | `k` | crank | `f` | flowers |
@@ -125,6 +129,17 @@ from bottom to top. Each layer is a grid of characters (max 12 wide Ã— 10 high Ã
 
 The `.sky` file with the same name places the decor: one object per line,
 `kind x y z scale yaw` (position relative to the level center), `#` for comments.
+The `sun` element only sets the sun's distance and size: it is always placed in the real light direction.
+
+Optional settings lines in the same file:
+
+| Line | Effect |
+|---|---|
+| `fog r g b` | fog / horizon color (0â€“1) |
+| `sun r g b` | sunlight color |
+| `sky r g b r g b r g b` | sky gradient (top, middle, horizon) |
+| `strata r g b r g b r g b` | colors of the cliff layers under the island |
+| `snowfall N` | falling snow, N flakes |
 
 ## Worlds
 
@@ -139,4 +154,6 @@ Each world folder `levels/<folder>/` holds:
 
 To add a level, create `level_N.txt` in the world folder and place entrance `N` on its `map.txt`.
 To add a world, create its folder and add a line to `levels/worlds.txt`.
+A world can override any model or sound by putting a file with the same name in `assets/worlds/<folder>/`
+(for example `assets/worlds/world_2/block.glb` for snowy blocks); missing files fall back to the default ones.
 `make test` checks that every world has its map, portals and level files.
