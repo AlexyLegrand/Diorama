@@ -27,6 +27,14 @@ typedef enum {
     SFX_ROCKET_LAUNCH,
     SFX_COLLECTIBLE,
     SFX_BIRD,
+    SFX_PLATE_DOWN,
+    SFX_PLATE_UP,
+    SFX_BLOCK_MOVE,
+    SFX_HURT,
+    SFX_BURR_TURN,
+    SFX_BURR_POOF,
+    SFX_PETAL,
+    SFX_CHALLENGE,
     SFX_COUNT
 } Sfx;
 
@@ -43,6 +51,9 @@ void sfx_load(void);
 void sfx_unload(void);
 
 void sfx_play(Sfx sfx);
+
+/* Same, with a pitch factor (1.0 = normal); used by the petal chime. */
+void sfx_play_pitch(Sfx sfx, float pitch);
 
 /* Snow footsteps (step_ice_N.mp3) replace the normal ones while enabled; ignored if the files are missing. */
 void sfx_set_snow_steps(bool enabled);

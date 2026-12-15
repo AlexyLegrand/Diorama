@@ -2,6 +2,7 @@
 #define GAME_H
 
 #include <stdbool.h>
+#include <stdint.h>
 #include "world/level.h"
 #include "core/camera.h"
 #include "entities/player.h"
@@ -71,7 +72,23 @@ typedef struct {
     double collect_times[LEVEL_MAX_COLLECTIBLES];
     int lives;
     float bird_timer;
-    float camera_distance;
+    bool plates_pressed;
+    int hits;               /* Burr hits this run (the nohit challenge) */
+    int cranks;
+    float level_time;       /* seconds since the intro hold ended */
+    uint64_t petals_taken;
+    int petals_run;
+    double petal_times[LEVEL_MAX_PETALS];
+    double petal_chain_at;
+    int petal_chain;
+    double petal_hud_at;
+    Challenge challenges[LEVEL_MAX_ENTRANCES];
+    int challenge_result;   /* at victory: 0 none, 1 cleared, 2 failed */
+    bool first_clear;
+    bool challenge_sfx_due;
+    float camera_distance; /* overview distance of the current scene */
+    bool camera_close;     /* close follow view (default) or overview; kept across levels, not saved */
+    float camera_intro;    /* seconds left of the overview hold when a scene starts */
     double win_time;
     float hitstop;
     Editor editor;
@@ -93,6 +110,9 @@ void game_unload(Game *g);
 
 bool game_start_map(Game *g, int world);
 bool game_start_level(Game *g, int world, int level);
+
+/* Dev: play any level file with world 1 assets (--file PATH). */
+bool game_start_file(Game *g, const char *path);
 
 float game_fade(const Game *g);
 

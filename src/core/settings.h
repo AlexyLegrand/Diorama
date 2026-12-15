@@ -10,6 +10,7 @@ typedef enum {
     ACTION_LEFT,
     ACTION_RIGHT,
     ACTION_RESTART,
+    ACTION_CAMERA_VIEW,
     ACTION_COUNT
 } Action;
 
@@ -22,6 +23,11 @@ typedef enum {
 void settings_load(void);
 
 void settings_save(void);
+
+/* Test runs: defaults only, settings.dat and progress.dat are neither read nor written. */
+void settings_set_ephemeral(bool on);
+
+bool settings_is_ephemeral(void);
 
 int settings_key(Action action);
 

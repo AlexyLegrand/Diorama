@@ -48,6 +48,11 @@ static bool can_stand(const Level *level, int x, int y, int z)
     return BLOCK_INFO[below].walkable_on;
 }
 
+bool movement_can_stand(const Level *level, int x, int y, int z)
+{
+    return can_stand(level, x, y, z);
+}
+
 static bool is_cell(const Level *level, int x, int y, int z, BlockType type, Direction dir)
 {
     if (!in_bounds(level, x, y, z)) {
@@ -191,7 +196,7 @@ static void slide_crate(const Level *level, MovePath *path, Direction dir)
     while (on_ice(level, cur.x, cur.y, cur.z)) {
         int nx = cur.x + DIR_DX[dir];
         int nz = cur.z + DIR_DZ[dir];
-        if (!in_bounds(level, nx, cur.y, nz) || level->cells[cur.y][nx][nz].type != BLOCK_EMPTY) {
+        if (!in_bounds(level, nx, cur.y, nz) || level->cells[cur.y][nx][nz].type != BLOCK_EMPTY || level->crate_blocked[cur.y][nx][nz]) {
             break;
         }
         cur = (GridPos){ nx, cur.y, nz };
@@ -218,7 +223,7 @@ static bool plan_push(const Level *level, int x, int y, int z, Direction dir, Mo
     if (!is_cell(level, crate_x, y, crate_z, BLOCK_CRATE, DIR_NORTH)) {
         return false;
     }
-    if (!in_bounds(level, side_x, y, side_z) || level->cells[y][side_x][side_z].type != BLOCK_EMPTY) {
+    if (!in_bounds(level, side_x, y, side_z) || level->cells[y][side_x][side_z].type != BLOCK_EMPTY || level->crate_blocked[y][side_x][side_z]) {
         return false;
     }
     int landing_y = y;
@@ -239,6 +244,14 @@ static bool plan_push(const Level *level, int x, int y, int z, Direction dir, Mo
         slide_crate(level, path, dir);
     }
     return true;
+}
+
+bool movement_facing_crank(const Level *level, int x, int y, int z, Direction dir)
+{
+    int cx = x + DIR_DX[dir];
+    int cz = z + DIR_DZ[dir];
+
+    return is_cell(level, cx, y, cz, BLOCK_CRANK, opposite(dir));
 }
 
 void movement_apply(Level *level, const MovePath *path)
@@ -387,4 +400,97 @@ WalkResult movement_walk(const Level *level, int y, Vector3 *position, float dx,
     position->z = c[1];
     assert(!was_free || can_stand(level, cell_of(c[0]), y, cell_of(c[1])));
     return result;
+}
+
+static bool path_climbs(const MovePath *path)
+{
+    for (int i = 0; i < path->count; i++) {
+        if (path->points[i].climbing) {
+            return true;
+        }
+    }
+    return false;
+}
+
+bool movement_path_controlled(const MovePath *path, int start_y)
+{
+    return path->count > 0 && !path->push && !path->slide && (path->end_y != start_y || path_climbs(path));
+}
+
+bool movement_path_auto(const MovePath *path, int segment)
+{
+    return path_climbs(path) && !path->points[segment].climbing;
+}
+
+static Vector3 segment_from(const MovePath *path, Vector3 origin, int segment)
+{
+    return segment == 0 ? origin : path->points[segment - 1].position;
+}
+
+float movement_path_length(const MovePath *path, Vector3 origin)
+{
+    float length = 0.0f;
+
+    for (int i = 0; i < path->count; i++) {
+        Vector3 a = segment_from(path, origin, i);
+        Vector3 b = path->points[i].position;
+        length += sqrtf((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y) + (b.z - a.z) * (b.z - a.z));
+    }
+    return length;
+}
+
+PathSpot movement_path_seek(const MovePath *path, Vector3 origin, float *s, float delta,
+                            Vector3 *position, int *segment, float *t)
+{
+    float length = movement_path_length(path, origin);
+    float rest;
+
+    *s += delta;
+    if (*s <= 0.0f) {
+        *s = 0.0f;
+        *position = origin;
+        *segment = 0;
+        *t = 0.0f;
+        return PATH_AT_START;
+    }
+    if (*s >= length) {
+        *s = length;
+        *position = path->points[path->count - 1].position;
+        *segment = path->count - 1;
+        *t = 1.0f;
+        return PATH_AT_END;
+    }
+    rest = *s;
+    for (int i = 0; i < path->count; i++) {
+        Vector3 a = segment_from(path, origin, i);
+        Vector3 b = path->points[i].position;
+        float seg = sqrtf((b.x - a.x) * (b.x - a.x) + (b.y - a.y) * (b.y - a.y) + (b.z - a.z) * (b.z - a.z));
+        if (rest <= seg || i == path->count - 1) {
+            *t = seg > 0.0f ? rest / seg : 1.0f;
+            *segment = i;
+            position->x = a.x + (b.x - a.x) * *t;
+            position->y = a.y + (b.y - a.y) * *t;
+            position->z = a.z + (b.z - a.z) * *t;
+            break;
+        }
+        rest -= seg;
+    }
+    return PATH_INSIDE;
+}
+
+int movement_path_input(const MovePath *path, int start_y, Vector2 want, int screen_y)
+{
+    if (want.x == 0.0f && want.y == 0.0f) {
+        return 0;
+    }
+    Direction facing = path->points[0].facing;
+    float dot = want.x * (float)DIR_DX[facing] + want.y * (float)DIR_DZ[facing];
+
+    if (dot >= CLIMB_INPUT_DOT) {
+        return 1;
+    }
+    if (dot <= -CLIMB_INPUT_DOT) {
+        return -1;
+    }
+    return path->end_y > start_y ? screen_y : -screen_y;
 }

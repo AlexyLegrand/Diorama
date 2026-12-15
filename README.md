@@ -27,7 +27,7 @@ MSYS2 DLLs, so launch it from there rather than by double-clicking).
 ```sh
 make        # build ./diorama (diorama.exe on Windows)
 make run    # build and launch
-make test   # movement and ice tests, level solver, i18n check
+make test   # movement and ice tests, level solver (C and CLI), challenges, i18n check
 make clean  # remove obj/ (fclean also removes the binary)
 ```
 
@@ -38,6 +38,8 @@ Run the game from the project root (it loads `levels/` and `assets/` with relati
 | Action | Default key | Mouse |
 |---|---|---|
 | Move (free walking, two keys for diagonals; walk into a crate, ladder, stairs or crank to use it) | W A S D (Z Q S D on AZERTY) | |
+| Climb a ladder or take stairs (hold to keep going, release to stop, opposite key to go back) | W A S D | |
+| Switch between close and wide camera view | C | |
 | Restart level | R | |
 | Rotate / tilt camera | Arrow keys | |
 | Zoom | | Wheel |
@@ -60,18 +62,19 @@ and rebindable movement and restart keys.
 
 ```
 src/
-  core/       orbit camera, settings, progress save, sound effects, i18n, per-world asset paths
-  world/      level loading, movement, platforms, block types
+  core/       orbit camera, settings, progress save, sound effects, i18n, per-world asset paths, test script runner
+  world/      level loading, movement, platforms, block types, pressure plates, Burr patrol, solver
   render/     blocks, lighting, shadows, post-processing, vegetation, sky, backdrop, snow, 3D title logo, rocket
-  entities/   player, crank
+  entities/   player, crank, Burr enemy
   game/       game states, worlds, menus (title, pause, victory), update and rendering
   ui/         menus, HUD, settings screen, font and text drawing
 levels/       worlds.txt, title scene, one folder per world (map + levels, .txt and .sky)
 assets/       .glb models and Blender sources, music and sound effects (assets/music/),
               logo, rocket, font (assets/fonts/), per-world overrides (assets/worlds/)
 tests/        unit tests and test levels
-tools/        game driving, Blender export and model inspection (see tools/README.md)
-docs/         references (notes from other games) and feature specs (docs/specs/)
+tools/        game driving, Blender export and model inspection (see tools/README.md), level solver (tools/level_solver/)
+docs/         references (notes from other games), feature specs (docs/specs/), level rules and validation workflow
+reports/      solver results and puzzle / QA reviews, one folder per level
 ```
 
 ## Level editor
@@ -92,6 +95,8 @@ Press **F2** in a level or on a world map to edit it in place:
 To open a level directly: `./diorama --level WORLD LEVEL` (for example `./diorama --level 1 2`).
 To open a world map directly: `./diorama --map WORLD`.
 To log the FPS once per second (one integer per line): `./diorama --fps-log FILE`.
+To solve a level and list its dead ends: `python3 tools/level_solver/solve.py levels/world_1/level_3.txt` (see `tools/level_solver/README.md`).
+To run the game in a hidden window from a script (used by `tools/play.py`): `./diorama --hidden --size WxH --script FILE --out DIR [--level W L | --map W | --file PATH]`.
 
 ## Languages
 
@@ -125,7 +130,13 @@ from bottom to top. Each layer is a grid of characters (max 12 wide × 10 high �
 | `1`–`9` | level entrance (world map) | | |
 | `+` | portal to the next world (world map) | | |
 | `-` | portal to the previous world (world map) | | |
-| `o` | collectible (up to 32 per level) | | |
+| `o` | crystal lotus (up to 32 per level) | `=` | fence (does not block) |
+| `$` | golden petal | `!` | sign |
+| `S` `W` `K` | ground in stone, wood, brick | `H` | pillar (snowman in world 2) |
+| `_` | pressure plate (pressed by Sprout or a crate) | | |
+| `R` | toggle block, raised at start (lowers while a plate is pressed) | | |
+| `L` | toggle block, lowered at start (rises while a plate is pressed) | | |
+| `X` `Z` | Burr enemy patrolling along the X / Z axis | | |
 
 The `.sky` file with the same name places the decor: one object per line,
 `kind x y z scale yaw` (position relative to the level center), `#` for comments.
@@ -150,7 +161,8 @@ the world map to travel to it, and onto `-` to go back.
 Each world folder `levels/<folder>/` holds:
 - `map.txt` (+ `map.sky`): the world map, with one entrance `1`–`9` per level, a `-` portal
   (except the first world) and a `+` portal (except the last world);
-- `level_1.txt` … `level_N.txt` (+ `.sky`): one level per map entrance.
+- `level_1.txt` … `level_N.txt` (+ `.sky`): one level per map entrance;
+- `challenges.txt`: one bonus challenge per level, `LEVEL petals | nohit | pushes N | cranks N | time S`.
 
 To add a level, create `level_N.txt` in the world folder and place entrance `N` on its `map.txt`.
 To add a world, create its folder and add a line to `levels/worlds.txt`.

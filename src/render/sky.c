@@ -6,7 +6,7 @@
 static const Color SKY_TOP = { 86, 136, 214, 255 };
 static const Color SKY_MIDDLE = { 168, 202, 238, 255 };
 static const Color SKY_HORIZON = { 247, 227, 204, 255 };
-static const float SKY_MIDDLE_HEIGHT = 0.55f;
+static const float SKY_MIDDLE_HEIGHT = 0.45f;
 static const Color VIGNETTE_EDGE = { 40, 20, 30, 70 };
 static const Color VIGNETTE_CLEAR = { 40, 20, 30, 0 };
 static const float VIGNETTE_SIZE = 0.18f;

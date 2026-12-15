@@ -31,6 +31,14 @@ static const char *SFX_PATHS[SFX_COUNT] = {
     [SFX_ROCKET_LAUNCH] = "assets/music/world/rocket_launch.mp3",
     [SFX_COLLECTIBLE]   = "assets/music/world/collectible.wav",
     [SFX_BIRD]          = "assets/music/world/bird.mp3",
+    [SFX_PLATE_DOWN]    = "assets/music/world/plate_down.mp3",
+    [SFX_PLATE_UP]      = "assets/music/world/plate_up.mp3",
+    [SFX_BLOCK_MOVE]    = "assets/music/world/block_move.mp3",
+    [SFX_HURT]          = "assets/music/player/hurt.mp3",
+    [SFX_BURR_TURN]     = "assets/music/world/burr_turn.mp3",
+    [SFX_BURR_POOF]     = "assets/music/world/burr_poof.mp3",
+    [SFX_PETAL]         = "assets/music/world/petal.wav",
+    [SFX_CHALLENGE]     = "assets/music/ui/challenge.mp3",
 };
 
 static const char *LOOP_PATHS[SFX_LOOP_COUNT] = {
@@ -133,6 +141,17 @@ void sfx_play(Sfx sfx)
     if (IsSoundValid(*sound)) {
         SetSoundVolume(*sound, settings_volume(VOLUME_SFX));
         PlaySound(*sound);
+    }
+}
+
+void sfx_play_pitch(Sfx sfx, float pitch)
+{
+    Sound *sound = pick(sfx);
+
+    if (IsSoundValid(*sound)) {
+        SetSoundPitch(*sound, pitch);
+        sfx_play(sfx);
+        SetSoundPitch(*sound, 1.0f);
     }
 }
 

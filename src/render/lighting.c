@@ -42,6 +42,7 @@ static const char *FRAGMENT_SHADER =
     "uniform float shadowTexel;\n"
     "uniform float detail;\n"
     "uniform float depthOnly;\n"
+    "uniform vec4 flatColor;\n"
     "uniform vec3 fogColor;\n"
     "uniform float fogNear;\n"
     "uniform float fogFar;\n"
@@ -54,6 +55,11 @@ static const char *FRAGMENT_SHADER =
     "uniform vec3 strataMid;\n"
     "uniform vec3 strataBase;\n"
     "uniform float strataOn;\n"
+    "uniform float skyMode;\n"
+    "uniform float skyFogNear;\n"
+    "uniform float skyFogFar;\n"
+    "uniform float cloudFogTint;\n"
+    "uniform float skyWrap;\n"
     "const vec3 SKY = vec3(0.62, 0.74, 1.0);\n"
     "const vec3 ICE_TOP = vec3(0.52, 0.81, 1.0);\n"
     "const vec3 BOUNCE = vec3(0.78, 0.66, 0.56);\n"
@@ -61,6 +67,7 @@ static const char *FRAGMENT_SHADER =
     "{\n"
     "    ivec3 i = ivec3(floor(cell + 0.5));\n"
     "    ivec3 size = ivec3(levelSize);\n"
+    "    if (i.y < 0) i.y = 0; /* the island base continues the y = 0 floor downwards */\n"
     "    if (any(lessThan(i, ivec3(0))) || any(greaterThanEqual(i, size))) return 0.0;\n"
     "    return texelFetch(occupancy, ivec2(i.x, i.y * size.z + i.z), 0).r;\n"
     "}\n"
@@ -142,12 +149,33 @@ static const char *FRAGMENT_SHADER =
     "void main()\n"
     "{\n"
     "    if (depthOnly > 0.5) { finalColor = vec4(1.0); return; }\n"
+    "    if (flatColor.a > 0.0) { finalColor = flatColor; return; }\n"
     "    vec4 base = texture(texture0, fragTexCoord) * colDiffuse * fragColor;\n"
+    "    if (skyMode > 0.5) {\n"
+    "        vec3 sn = normalize(fragNormal);\n"
+    "        vec3 sv = normalize(viewPos - fragPosition);\n"
+    "        float wrapped = skyWrap + (1.0 - skyWrap) * dot(sn, toLight);\n"
+    "        vec3 skyAlbedo = skyMode > 1.5 ? mix(base.rgb, fogColor, cloudFogTint) : base.rgb;\n"
+    "        vec3 skyLight = mix(BOUNCE, SKY, sn.y * 0.5 + 0.5) * 0.62 + sunColor * wrapped * 0.72;\n"
+    "        float skyRim = pow(1.0 - max(dot(sn, sv), 0.0), 3.0) * 0.28;\n"
+    "        vec3 skyColor = skyAlbedo * skyLight + mix(SKY, sunColor, 0.4) * skyRim;\n"
+    "        float skyFog = smoothstep(skyFogNear, skyFogFar, length(viewPos - fragPosition));\n"
+    "        finalColor = vec4(mix(skyColor, fogColor, skyFog), base.a);\n"
+    "        return;\n"
+    "    }\n"
     "    vec3 normal = normalize(fragNormal);\n"
     "    bool iceTop = gloss > 0.5 && normal.y > 0.6;\n"
     "    if (iceTop) normal = vec3(0.0, 1.0, 0.0);\n"
     "    bool cliffSide = (detail > 1.5 || (gloss > 0.5 && strataOn > 0.5)) && normal.y < 0.5;\n"
     "    if (cliffSide) normal = abs(normal.x) > abs(normal.z) ? vec3(sign(normal.x), 0.0, 0.0) : vec3(0.0, 0.0, sign(normal.z));\n"
+    "    if (detail > 0.5 && normal.y > 0.3 && normal.y < 0.97) {\n"
+    "        /* seamless tops: a bevel facing a solid neighbor with air above is flat, so no groove between tiles */\n"
+    "        vec3 own = floor(fragPosition - normal * 0.25 + 0.5);\n"
+    "        if (fragPosition.y - own.y > 0.2) {\n"
+    "            vec3 side = abs(normal.x) > abs(normal.z) ? vec3(sign(normal.x), 0.0, 0.0) : vec3(0.0, 0.0, sign(normal.z));\n"
+    "            if (solidAt(own + side) > 0.5 && solidAt(own + side + vec3(0.0, 1.0, 0.0)) < 0.5) normal = vec3(0.0, 1.0, 0.0);\n"
+    "        }\n"
+    "    }\n"
     "    vec3 to_view = normalize(viewPos - fragPosition);\n"
     "    vec3 albedo = surfaceDetail(base.rgb, fragPosition, normal);\n"
     "    if (iceTop) {\n"
@@ -177,6 +205,11 @@ static const Vector3 SUN_DIRECTION = { -0.5f, 0.8f, 0.45f };
 static const float AO_STRENGTH = 0.55f;
 static const float FOG_NEAR = 24.0f;
 static const float FOG_FAR = 75.0f;
+/* Backdrop (clouds, islands, birds): no shadows, wrapped diffuse, its own fog toward the warm horizon. */
+static const float SKY_FOG_NEAR = 18.0f;
+static const float SKY_FOG_FAR = 70.0f;
+static const float CLOUD_FOG_TINT = 0.25f;
+static const float SKY_WRAP = 0.55f;
 static const Vector3 FOG_COLOR = { 0.97f, 0.89f, 0.80f };
 /* Used when a .sky has no "strata" line: warm browns close to the Prairie dirt. */
 static const Vector3 STRATA_DEFAULT[3] = {
@@ -198,12 +231,14 @@ static int light_vp_loc;
 static int shadow_enabled_loc;
 static int shadow_texel_loc;
 static int depth_only_loc;
+static int flat_color_loc;
 static int fog_color_loc;
 static int sun_color_loc;
 static int gloss_loc;
 static int rim_boost_loc;
 static int strata_loc[3];
 static int strata_on_loc;
+static int sky_mode_loc;
 static Texture2D occupancy;
 static unsigned char *occupancy_pixels;
 static int occupancy_width;
@@ -228,6 +263,7 @@ void lighting_load(void)
     shadow_enabled_loc = GetShaderLocation(lighting_shader, "shadowEnabled");
     shadow_texel_loc = GetShaderLocation(lighting_shader, "shadowTexel");
     depth_only_loc = GetShaderLocation(lighting_shader, "depthOnly");
+    flat_color_loc = GetShaderLocation(lighting_shader, "flatColor");
     fog_color_loc = GetShaderLocation(lighting_shader, "fogColor");
     sun_color_loc = GetShaderLocation(lighting_shader, "sunColor");
     gloss_loc = GetShaderLocation(lighting_shader, "gloss");
@@ -236,11 +272,17 @@ void lighting_load(void)
     strata_loc[1] = GetShaderLocation(lighting_shader, "strataMid");
     strata_loc[2] = GetShaderLocation(lighting_shader, "strataBase");
     strata_on_loc = GetShaderLocation(lighting_shader, "strataOn");
+    sky_mode_loc = GetShaderLocation(lighting_shader, "skyMode");
     Vector3 to_light = Vector3Normalize(SUN_DIRECTION);
     SetShaderValue(lighting_shader, GetShaderLocation(lighting_shader, "toLight"), &to_light, SHADER_UNIFORM_VEC3);
     set_float("aoStrength", AO_STRENGTH);
     set_float("fogNear", FOG_NEAR);
     set_float("fogFar", FOG_FAR);
+    set_float("skyFogNear", SKY_FOG_NEAR);
+    set_float("skyFogFar", SKY_FOG_FAR);
+    set_float("cloudFogTint", CLOUD_FOG_TINT);
+    set_float("skyWrap", SKY_WRAP);
+    lighting_set_sky(SKY_MODE_OFF);
     lighting_set_palette(FOG_COLOR, SUN_COLOR);
     lighting_set_gloss(false);
     lighting_set_detail(false);
@@ -277,6 +319,13 @@ void lighting_set_strata(const Vector3 colors[3], bool explicit_line)
         SetShaderValue(lighting_shader, strata_loc[i], &colors[i], SHADER_UNIFORM_VEC3);
     }
     SetShaderValue(lighting_shader, strata_on_loc, &on, SHADER_UNIFORM_FLOAT);
+}
+
+void lighting_set_sky(int mode)
+{
+    float value = (float)mode;
+
+    SetShaderValue(lighting_shader, sky_mode_loc, &value, SHADER_UNIFORM_FLOAT);
 }
 
 void lighting_set_gloss(bool enabled)
@@ -319,7 +368,8 @@ void lighting_update(Vector3 camera_position)
 
 static bool occludes(BlockType type)
 {
-    return type == BLOCK_GROUND || type == BLOCK_ICE || type == BLOCK_CRATE || type == BLOCK_PLATFORM || type == BLOCK_STAIRS;
+    return type == BLOCK_GROUND || type == BLOCK_ICE || type == BLOCK_CRATE || type == BLOCK_PLATFORM || type == BLOCK_STAIRS
+           || type == BLOCK_TOGGLE;
 }
 
 static void resize_occupancy(int width, int height)
@@ -358,6 +408,11 @@ void lighting_set_level(const Level *level)
     UpdateTexture(occupancy, occupancy_pixels);
     Vector3 size = { (float)level->width, (float)level->height, (float)level->depth };
     SetShaderValue(lighting_shader, level_size_loc, &size, SHADER_UNIFORM_VEC3);
+}
+
+void lighting_set_flat(Vector4 color)
+{
+    SetShaderValue(lighting_shader, flat_color_loc, &color, SHADER_UNIFORM_VEC4);
 }
 
 void lighting_set_depth_only(bool enabled)

@@ -1,0 +1,129 @@
+{
+  "schema_version": 1,
+  "level": "levels/world_1/map.txt",
+  "status": "UNSOLVABLE",
+  "error": null,
+  "plates": 0,
+  "toggles": 0,
+  "enemies": 0,
+  "petals": {
+    "total": 0,
+    "reachable": 0,
+    "unreachable": []
+  },
+  "size": [
+    11,
+    6,
+    8
+  ],
+  "start": [
+    2,
+    1,
+    5
+  ],
+  "limits": {
+    "max_states": 1000000,
+    "max_seconds": 0.0
+  },
+  "goal_exists": false,
+  "goal_reachable": false,
+  "goal": null,
+  "optimal_cost": null,
+  "solution": [],
+  "search": {
+    "complete": true,
+    "limit": "none",
+    "states_visited": 85,
+    "states_expanded": 85,
+    "transitions_examined": 340,
+    "transitions_valid": 250,
+    "time_ms": 0.17
+  },
+  "lotus": [],
+  "collect_all": null,
+  "deadlocks": null,
+  "entrances": [
+    {
+      "index": 1,
+      "pos": [
+        0,
+        2,
+        5
+      ],
+      "reachable": true
+    },
+    {
+      "index": 2,
+      "pos": [
+        7,
+        3,
+        4
+      ],
+      "reachable": true
+    },
+    {
+      "index": 3,
+      "pos": [
+        9,
+        4,
+        3
+      ],
+      "reachable": true
+    },
+    {
+      "index": 4,
+      "pos": [
+        10,
+        5,
+        1
+      ],
+      "reachable": true
+    },
+    {
+      "index": 5,
+      "pos": [
+        10,
+        3,
+        6
+      ],
+      "reachable": true
+    },
+    {
+      "index": 6,
+      "pos": [
+        7,
+        5,
+        1
+      ],
+      "reachable": true
+    }
+  ],
+  "portals": [
+    {
+      "which": "next",
+      "pos": [
+        2,
+        5,
+        1
+      ],
+      "reachable": true
+    }
+  ],
+  "warnings": [
+    "NO_GOAL: no golden seed in the level (a world map?)"
+  ],
+  "measures": {
+    "note": "measures of this level, not a difficulty score",
+    "optimal_cost": null,
+    "actions_by_kind": {},
+    "mechanics_used": [],
+    "pushes_in_solution": 0,
+    "cranks_in_solution": 0,
+    "states_visited": 85,
+    "average_branching_factor": 2.941,
+    "dead_state_fraction": null,
+    "lotus_reachable": 0,
+    "lotus_total": 0,
+    "lotus_on_optimal_solution": 0
+  }
+}

@@ -1,6 +1,7 @@
 #include <math.h>
 #include <stddef.h>
 #include "raylib.h"
+#include "core/script.h"
 #include "raymath.h"
 #include "rlgl.h"
 #include "game/game.h"
@@ -18,6 +19,10 @@
 #include "render/postfx.h"
 #include "render/shadow.h"
 #include "render/dressing.h"
+#include "render/island_base.h"
+#include "render/switch_render.h"
+#include "render/burr_render.h"
+#include "render/petal.h"
 #include "game/editor.h"
 #include "entities/player.h"
 #include "ui/ui.h"
@@ -41,11 +46,12 @@ static const float TITLE_BLUR = 0.0f;
 static const float GAME_BLUR = 1.0f;
 static const float ROCKET_FLOOR_OFFSET = 0.5f;
 static const float COLLECTIBLE_PHASE = 0.7f;
+static const float PETAL_RIM_BOOST = 0.25f;
 static const int IRIS_SEGMENTS = 128;
 
 static bool shadow_pass;
 
-static void draw_world(const Level *level, const Player *player, const CrankAnim *crank, bool show_player)
+static void draw_blocks(const Level *level, const Player *player, const CrankAnim *crank)
 {
     GridPos crate_cell;
     Vector3 crate_position;
@@ -70,7 +76,14 @@ static void draw_world(const Level *level, const Player *player, const CrankAnim
     } else {
         level_draw(level, NULL, crank->active);
     }
+}
+
+static void draw_world(const Level *level, const Player *player, const CrankAnim *crank, bool show_player)
+{
+    draw_blocks(level, player, crank);
     if (!shadow_pass) {
+        island_base_draw(level);
+        switch_render_draw_plates(level);
         dressing_draw(level);
     }
     vegetation_draw(level);
@@ -78,6 +91,9 @@ static void draw_world(const Level *level, const Player *player, const CrankAnim
         crank_draw_platform(crank);
     }
     if (show_player) {
+        if (!shadow_pass) {
+            player_draw_silhouette(player);
+        }
         player_draw(player);
     }
 }
@@ -99,6 +115,23 @@ static void draw_collectibles(const Game *g)
         bool owned = progress_has_collectible(&g->progress, g->world, g->level_index, i);
         collectible_draw(position, (float)now + i * COLLECTIBLE_PHASE, -1.0f, owned);
     }
+}
+
+static void draw_petals(const Game *g)
+{
+    double now = GetTime();
+
+    if (g->level.petal_count == 0) {
+        return;
+    }
+    lighting_set_rim_boost(PETAL_RIM_BOOST);
+    for (int i = 0; i < g->level.petal_count; i++) {
+        GridPos c = g->level.petals[i];
+        bool taken = (g->petals_taken >> i) & 1u;
+        petal_draw((Vector3){ (float)c.x, (float)c.y, (float)c.z }, (float)now + i * COLLECTIBLE_PHASE,
+                   taken ? (float)(now - g->petal_times[i]) : -1.0f);
+    }
+    lighting_set_rim_boost(0.0f);
 }
 
 static void draw_rocket(const Game *g, GridPos pad)
@@ -131,7 +164,9 @@ static void draw_objects(Game *g, bool in_menu)
         return;
     }
     draw_world(&g->level, &g->player, &g->crank, !g->launch_done);
+    burr_render_draw(shadow_pass);
     draw_collectibles(g);
+    draw_petals(g);
     if (game_scene_state(g) == STATE_MAP) {
         ui_draw_entrances(&g->level, game_completed(g));
         if (game_rocket_next(g)) {
@@ -172,10 +207,17 @@ static void draw_scene(Game *g, bool in_menu, Camera3D camera)
     lighting_set_palette(sky->fog, sky->sun);
     lighting_set_strata(sky->has_strata ? sky->strata : lighting_default_strata(sky->snowfall > 0), sky->has_strata);
     snow_update(sky->snowfall, scene_center, GetFrameTime());
-    backdrop_draw_dome(scene_center);
     backdrop_draw(sky, scene_center, camera);
+    if (!in_menu) {
+        /* Depth prepass of the blocks: the heavy block shader then runs only on visible pixels. */
+        lighting_set_depth_only(true);
+        draw_blocks(&g->level, &g->player, &g->crank);
+        rlDrawRenderBatchActive();
+        lighting_set_depth_only(false);
+    }
     draw_objects(g, in_menu);
     if (!in_menu) {
+        switch_render_draw_ghosts(&g->level);
         block_render_draw_beam(camera.position, g->player.position);
         dust_draw();
         snow_draw(camera);
@@ -248,6 +290,17 @@ static void draw_pause_summary(const Game *g)
     }
     ui_draw_level_card(TextFormat(tr(TXT_HUD_TITLE), world_name(&g->worlds[g->world]), g->level_index + 1), 1.0f);
     ui_draw_collectible_slots(g->level.collectible_count, owned, no_pop);
+    int row = 1;
+    if (g->level.petal_count > 0) {
+        ui_draw_summary_line(TextFormat(tr(TXT_PAUSE_PETALS), g->petals_run, g->level.petal_count), row++);
+    }
+    Challenge goal = g->challenges[g->level_index];
+    if (goal.type != CHALLENGE_NONE && g->progress.completed[g->world][g->level_index]) {
+        ui_draw_summary_line(TextFormat(tr(TXT_CHALLENGE_LABEL), challenge_text(goal)), row++);
+        if (g->progress.challenge[g->world][g->level_index]) {
+            ui_draw_summary_line(tr(TXT_CHALLENGE_DONE), row);
+        }
+    }
 }
 
 static void draw_overlay(const Game *g, Camera3D camera)
@@ -263,7 +316,8 @@ static void draw_overlay(const Game *g, Camera3D camera)
     if (!in_title && scene == STATE_MAP) {
         ui_draw_map_hud(camera, &g->level, game_completed(g), g->entrance,
                         portal_prompt(g), show_hints);
-        ui_draw_map_counters(g->progress.seeds, g->progress.collectibles);
+        ui_set_map_medals(g->progress.challenge[g->world]);
+        ui_draw_map_counters(g->progress.seeds, g->progress.collectibles, g->progress.petals);
     } else if (!in_title) {
         bool owned[LEVEL_MAX_COLLECTIBLES];
         float pop_ages[LEVEL_MAX_COLLECTIBLES];
@@ -274,7 +328,16 @@ static void draw_overlay(const Game *g, Camera3D camera)
         hud_draw(show_hints);
         ui_draw_lives(g->lives);
         ui_draw_collectible_slots(g->level.collectible_count, owned, pop_ages);
+        if (g->level.petal_count > 0) {
+            ui_draw_petals(g->petals_run, (float)(GetTime() - g->petal_hud_at));
+        }
         draw_clear_stamp(g);
+        Challenge goal = g->challenges[g->level_index];
+        if (g->state == STATE_WON && g->challenge_result != 0) {
+            const char *text = challenge_text(goal);
+            ui_draw_challenge_plate(g->challenge_result == 2 && g->first_clear ? TextFormat(tr(TXT_CHALLENGE_NEW), text) : TextFormat(tr(TXT_CHALLENGE_LABEL), text),
+                                    g->challenge_result, (float)(GetTime() - g->win_time));
+        }
     }
     if (!in_title) {
         ui_title_card_draw();
@@ -365,6 +428,7 @@ void game_draw(Game *g)
     track_menu_changes(g);
     draw_overlay(g, camera);
     draw_transition(g, camera);
+    script_capture();
     EndDrawing();
 }
 

@@ -19,6 +19,9 @@ static const struct {
     { 'm', VEG_MUSHROOMS,  BLOCK_EMPTY },
     { 'I', VEG_IVY,        BLOCK_GROUND },
     { 'V', VEG_VINE,       BLOCK_GROUND },
+    { '=', VEG_FENCE,      BLOCK_EMPTY },
+    { '!', VEG_SIGN,       BLOCK_PROP },
+    { 'H', VEG_PILLAR,     BLOCK_PROP },
 };
 #define VEGETATION_CHAR_COUNT ((int)(sizeof(VEGETATION_CHARS) / sizeof(VEGETATION_CHARS[0])))
 
@@ -44,9 +47,11 @@ static bool char_to_cell(char c, Cell *cell)
         return true;
     }
     switch (c) {
+    case '_': case 'L': case 'X': case 'Z': case '$': *cell = (Cell){ BLOCK_EMPTY, DIR_NORTH }; return true;
+    case 'R': *cell = (Cell){ BLOCK_TOGGLE, DIR_NORTH }; return true;
     case '.': *cell = (Cell){ BLOCK_EMPTY, DIR_NORTH }; return true;
     case '@': *cell = (Cell){ BLOCK_EMPTY, DIR_NORTH }; return true;
-    case '#': *cell = (Cell){ BLOCK_GROUND, DIR_NORTH }; return true;
+    case '#': case 'S': case 'W': case 'K': *cell = (Cell){ BLOCK_GROUND, DIR_NORTH }; return true;
     case 'c': *cell = (Cell){ BLOCK_CRATE, DIR_NORTH }; return true;
     case '*': *cell = (Cell){ BLOCK_STAR, DIR_NORTH }; return true;
     case 'k': *cell = (Cell){ BLOCK_CRANK, DIR_SOUTH }; return true;
@@ -89,6 +94,7 @@ static bool parse_row(Level *level, const char *row, int length, int y, int z, b
         if (!char_to_cell(row[x], &level->cells[y][x][z])) {
             return false;
         }
+        level->material[y][x][z] = row[x] == 'S' ? 1 : (row[x] == 'W' ? 2 : (row[x] == 'K' ? 3 : 0));
         if (row[x] == '@') {
             level->start_x = x;
             level->start_y = y;
@@ -101,6 +107,32 @@ static bool parse_row(Level *level, const char *row, int length, int y, int z, b
                 return false;
             }
             level->decor[level->decor_count++] = (Decor){ VEGETATION_CHARS[veg].kind, { x, y, z } };
+        }
+        if (row[x] == '_') {
+            if (level->plate_count >= LEVEL_MAX_PLATES) {
+                return false;
+            }
+            level->plates[level->plate_count++] = (GridPos){ x, y, z };
+        }
+        if (row[x] == 'R' || row[x] == 'L') {
+            if (level->toggle_count >= LEVEL_MAX_TOGGLES) {
+                return false;
+            }
+            level->toggle_raised_at_start[level->toggle_count] = row[x] == 'R';
+            level->toggles[level->toggle_count++] = (GridPos){ x, y, z };
+        }
+        if (row[x] == 'X' || row[x] == 'Z') {
+            if (level->enemy_count >= LEVEL_MAX_ENEMIES) {
+                return false;
+            }
+            level->enemy_dirs[level->enemy_count] = row[x] == 'X' ? DIR_EAST : DIR_SOUTH;
+            level->enemies[level->enemy_count++] = (GridPos){ x, y, z };
+        }
+        if (row[x] == '$') {
+            if (level->petal_count >= LEVEL_MAX_PETALS) {
+                return false;
+            }
+            level->petals[level->petal_count++] = (GridPos){ x, y, z };
         }
         if (row[x] == COLLECTIBLE_CHAR) {
             if (level->collectible_count >= LEVEL_MAX_COLLECTIBLES) {
@@ -235,7 +267,7 @@ void level_draw(const Level *level, const GridPos *hidden, bool hide_platforms)
                 if (is_hidden || (hide_platforms && is_platform)) {
                     continue;
                 }
-                draw_block(x, y, z, level->cells[y][x][z]);
+                draw_block_material(x, y, z, level->cells[y][x][z], level->material[y][x][z]);
             }
         }
     }

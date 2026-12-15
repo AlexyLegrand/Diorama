@@ -41,7 +41,34 @@ WalkResult movement_walk(const Level *level, int y, Vector3 *position, float dx,
 
 bool movement_plan(const Level *level, int x, int y, int z, Direction dir, MovePath *path);
 
+/* Sprout at (x, y, z) can stand there: the cell is passable and the floor below is walkable. */
+bool movement_can_stand(const Level *level, int x, int y, int z);
+
+/* A crank is next to (x, y, z) in direction dir, with its wheel facing the player: the crank can be turned. */
+bool movement_facing_crank(const Level *level, int x, int y, int z, Direction dir);
+
 void movement_apply(Level *level, const MovePath *path);
+
+#define CLIMB_INPUT_DOT 0.3f  /* input within about 72 degrees of the path axis counts as forward/backward */
+
+typedef enum { PATH_INSIDE, PATH_AT_START, PATH_AT_END } PathSpot;
+
+/* A ladder or stairs move: played under the input instead of to the end (a change of floor or a climbing point). */
+bool movement_path_controlled(const MovePath *path, int start_y);
+
+/* Segment i of a controlled ladder path that plays by itself once entered (the hop over the top, the step out). */
+bool movement_path_auto(const MovePath *path, int segment);
+
+float movement_path_length(const MovePath *path, Vector3 origin);
+
+/* Moves *s by delta along the path from origin, clamped to [0, length]. Writes the position, the segment index and
+ * the progress t (0..1) inside that segment. */
+PathSpot movement_path_seek(const MovePath *path, Vector3 origin, float *s, float delta,
+                            Vector3 *position, int *segment, float *t);
+
+/* +1 forward, -1 backward, 0 none. want: camera-relative input as a world (x, z) unit vector or zero;
+ * screen_y: +1 up key, -1 down key, 0 none. */
+int movement_path_input(const MovePath *path, int start_y, Vector2 want, int screen_y);
 
 Direction movement_input_direction(float camera_yaw, int input_x, int input_y);
 

@@ -1,0 +1,1295 @@
+{
+  "schema_version": 1,
+  "level": "levels/world_1/level_3.txt",
+  "status": "SOLVED",
+  "error": null,
+  "plates": 0,
+  "toggles": 0,
+  "enemies": 0,
+  "petals": {
+    "total": 14,
+    "reachable": 14,
+    "unreachable": []
+  },
+  "challenge": {
+    "type": "time",
+    "value": 18
+  },
+  "size": [
+    10,
+    6,
+    10
+  ],
+  "start": [
+    5,
+    1,
+    8
+  ],
+  "limits": {
+    "max_states": 1000000,
+    "max_seconds": 0.0
+  },
+  "goal_exists": true,
+  "goal_reachable": true,
+  "goal": [
+    8,
+    5,
+    0
+  ],
+  "optimal_cost": 15,
+  "solution": [
+    {
+      "action": "WALK",
+      "direction": "WEST",
+      "from": [
+        5,
+        1,
+        8
+      ],
+      "to": [
+        4,
+        1,
+        8
+      ],
+      "lotus_gained": [],
+      "pressed": false
+    },
+    {
+      "action": "WALK",
+      "direction": "WEST",
+      "from": [
+        4,
+        1,
+        8
+      ],
+      "to": [
+        3,
+        1,
+        8
+      ],
+      "lotus_gained": [],
+      "pressed": false
+    },
+    {
+      "action": "WALK",
+      "direction": "WEST",
+      "from": [
+        3,
+        1,
+        8
+      ],
+      "to": [
+        2,
+        1,
+        8
+      ],
+      "lotus_gained": [],
+      "pressed": false
+    },
+    {
+      "action": "STAIRS_UP",
+      "direction": "NORTH",
+      "from": [
+        2,
+        1,
+        8
+      ],
+      "to": [
+        2,
+        2,
+        6
+      ],
+      "lotus_gained": [],
+      "pressed": false
+    },
+    {
+      "action": "WALK",
+      "direction": "NORTH",
+      "from": [
+        2,
+        2,
+        6
+      ],
+      "to": [
+        2,
+        2,
+        5
+      ],
+      "lotus_gained": [],
+      "pressed": false
+    },
+    {
+      "action": "WALK",
+      "direction": "NORTH",
+      "from": [
+        2,
+        2,
+        5
+      ],
+      "to": [
+        2,
+        2,
+        4
+      ],
+      "lotus_gained": [],
+      "pressed": false
+    },
+    {
+      "action": "WALK",
+      "direction": "NORTH",
+      "from": [
+        2,
+        2,
+        4
+      ],
+      "to": [
+        2,
+        2,
+        3
+      ],
+      "lotus_gained": [],
+      "pressed": false
+    },
+    {
+      "action": "PUSH",
+      "direction": "EAST",
+      "from": [
+        2,
+        2,
+        3
+      ],
+      "to": [
+        3,
+        2,
+        3
+      ],
+      "crate_from": [
+        3,
+        2,
+        3
+      ],
+      "crate_to": [
+        4,
+        2,
+        3
+      ],
+      "lotus_gained": [],
+      "pressed": false
+    },
+    {
+      "action": "PUSH",
+      "direction": "EAST",
+      "from": [
+        3,
+        2,
+        3
+      ],
+      "to": [
+        4,
+        2,
+        3
+      ],
+      "crate_from": [
+        4,
+        2,
+        3
+      ],
+      "crate_to": [
+        5,
+        1,
+        3
+      ],
+      "lotus_gained": [],
+      "pressed": false
+    },
+    {
+      "action": "WALK",
+      "direction": "EAST",
+      "from": [
+        4,
+        2,
+        3
+      ],
+      "to": [
+        5,
+        2,
+        3
+      ],
+      "lotus_gained": [],
+      "pressed": false
+    },
+    {
+      "action": "WALK",
+      "direction": "EAST",
+      "from": [
+        5,
+        2,
+        3
+      ],
+      "to": [
+        6,
+        2,
+        3
+      ],
+      "lotus_gained": [],
+      "pressed": false
+    },
+    {
+      "action": "WALK",
+      "direction": "EAST",
+      "from": [
+        6,
+        2,
+        3
+      ],
+      "to": [
+        7,
+        2,
+        3
+      ],
+      "lotus_gained": [],
+      "pressed": false
+    },
+    {
+      "action": "WALK",
+      "direction": "EAST",
+      "from": [
+        7,
+        2,
+        3
+      ],
+      "to": [
+        8,
+        2,
+        3
+      ],
+      "lotus_gained": [],
+      "pressed": false
+    },
+    {
+      "action": "LADDER_UP",
+      "direction": "NORTH",
+      "from": [
+        8,
+        2,
+        3
+      ],
+      "to": [
+        8,
+        4,
+        2
+      ],
+      "lotus_gained": [],
+      "pressed": false
+    },
+    {
+      "action": "STAIRS_UP",
+      "direction": "NORTH",
+      "from": [
+        8,
+        4,
+        2
+      ],
+      "to": [
+        8,
+        5,
+        0
+      ],
+      "lotus_gained": [],
+      "pressed": false
+    }
+  ],
+  "search": {
+    "complete": true,
+    "limit": "none",
+    "states_visited": 3127,
+    "states_expanded": 3120,
+    "transitions_examined": 12480,
+    "transitions_valid": 9379,
+    "time_ms": 10.32
+  },
+  "lotus": [
+    {
+      "index": 0,
+      "pos": [
+        5,
+        1,
+        1
+      ],
+      "reachable": true,
+      "cost": 7,
+      "on_solution": false,
+      "win_cost": 29
+    },
+    {
+      "index": 1,
+      "pos": [
+        9,
+        2,
+        4
+      ],
+      "reachable": true,
+      "cost": 15,
+      "on_solution": false,
+      "win_cost": 19
+    },
+    {
+      "index": 2,
+      "pos": [
+        9,
+        4,
+        5
+      ],
+      "reachable": true,
+      "cost": 18,
+      "on_solution": false,
+      "win_cost": 23
+    }
+  ],
+  "collect_all": {
+    "status": "SOLVED",
+    "limit": "none",
+    "states_visited": 7511,
+    "cost": 41,
+    "solution": [
+      {
+        "action": "WALK",
+        "direction": "NORTH",
+        "from": [
+          5,
+          1,
+          8
+        ],
+        "to": [
+          5,
+          1,
+          7
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "NORTH",
+        "from": [
+          5,
+          1,
+          7
+        ],
+        "to": [
+          5,
+          1,
+          6
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "NORTH",
+        "from": [
+          5,
+          1,
+          6
+        ],
+        "to": [
+          5,
+          1,
+          5
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "NORTH",
+        "from": [
+          5,
+          1,
+          5
+        ],
+        "to": [
+          5,
+          1,
+          4
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "NORTH",
+        "from": [
+          5,
+          1,
+          4
+        ],
+        "to": [
+          5,
+          1,
+          3
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "NORTH",
+        "from": [
+          5,
+          1,
+          3
+        ],
+        "to": [
+          5,
+          1,
+          2
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "NORTH",
+        "from": [
+          5,
+          1,
+          2
+        ],
+        "to": [
+          5,
+          1,
+          1
+        ],
+        "lotus_gained": [
+          0
+        ],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "SOUTH",
+        "from": [
+          5,
+          1,
+          1
+        ],
+        "to": [
+          5,
+          1,
+          2
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "SOUTH",
+        "from": [
+          5,
+          1,
+          2
+        ],
+        "to": [
+          5,
+          1,
+          3
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "SOUTH",
+        "from": [
+          5,
+          1,
+          3
+        ],
+        "to": [
+          5,
+          1,
+          4
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "SOUTH",
+        "from": [
+          5,
+          1,
+          4
+        ],
+        "to": [
+          5,
+          1,
+          5
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "SOUTH",
+        "from": [
+          5,
+          1,
+          5
+        ],
+        "to": [
+          5,
+          1,
+          6
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "SOUTH",
+        "from": [
+          5,
+          1,
+          6
+        ],
+        "to": [
+          5,
+          1,
+          7
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "SOUTH",
+        "from": [
+          5,
+          1,
+          7
+        ],
+        "to": [
+          5,
+          1,
+          8
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "WEST",
+        "from": [
+          5,
+          1,
+          8
+        ],
+        "to": [
+          4,
+          1,
+          8
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "WEST",
+        "from": [
+          4,
+          1,
+          8
+        ],
+        "to": [
+          3,
+          1,
+          8
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "WEST",
+        "from": [
+          3,
+          1,
+          8
+        ],
+        "to": [
+          2,
+          1,
+          8
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "STAIRS_UP",
+        "direction": "NORTH",
+        "from": [
+          2,
+          1,
+          8
+        ],
+        "to": [
+          2,
+          2,
+          6
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "NORTH",
+        "from": [
+          2,
+          2,
+          6
+        ],
+        "to": [
+          2,
+          2,
+          5
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "NORTH",
+        "from": [
+          2,
+          2,
+          5
+        ],
+        "to": [
+          2,
+          2,
+          4
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "NORTH",
+        "from": [
+          2,
+          2,
+          4
+        ],
+        "to": [
+          2,
+          2,
+          3
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "PUSH",
+        "direction": "EAST",
+        "from": [
+          2,
+          2,
+          3
+        ],
+        "to": [
+          3,
+          2,
+          3
+        ],
+        "crate_from": [
+          3,
+          2,
+          3
+        ],
+        "crate_to": [
+          4,
+          2,
+          3
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "PUSH",
+        "direction": "EAST",
+        "from": [
+          3,
+          2,
+          3
+        ],
+        "to": [
+          4,
+          2,
+          3
+        ],
+        "crate_from": [
+          4,
+          2,
+          3
+        ],
+        "crate_to": [
+          5,
+          1,
+          3
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "EAST",
+        "from": [
+          4,
+          2,
+          3
+        ],
+        "to": [
+          5,
+          2,
+          3
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "EAST",
+        "from": [
+          5,
+          2,
+          3
+        ],
+        "to": [
+          6,
+          2,
+          3
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "EAST",
+        "from": [
+          6,
+          2,
+          3
+        ],
+        "to": [
+          7,
+          2,
+          3
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "EAST",
+        "from": [
+          7,
+          2,
+          3
+        ],
+        "to": [
+          8,
+          2,
+          3
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "EAST",
+        "from": [
+          8,
+          2,
+          3
+        ],
+        "to": [
+          9,
+          2,
+          3
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "SOUTH",
+        "from": [
+          9,
+          2,
+          3
+        ],
+        "to": [
+          9,
+          2,
+          4
+        ],
+        "lotus_gained": [
+          1
+        ],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "NORTH",
+        "from": [
+          9,
+          2,
+          4
+        ],
+        "to": [
+          9,
+          2,
+          3
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "WEST",
+        "from": [
+          9,
+          2,
+          3
+        ],
+        "to": [
+          8,
+          2,
+          3
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "LADDER_UP",
+        "direction": "NORTH",
+        "from": [
+          8,
+          2,
+          3
+        ],
+        "to": [
+          8,
+          4,
+          2
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "EAST",
+        "from": [
+          8,
+          4,
+          2
+        ],
+        "to": [
+          9,
+          4,
+          2
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "SOUTH",
+        "from": [
+          9,
+          4,
+          2
+        ],
+        "to": [
+          9,
+          4,
+          3
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "SOUTH",
+        "from": [
+          9,
+          4,
+          3
+        ],
+        "to": [
+          9,
+          4,
+          4
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "SOUTH",
+        "from": [
+          9,
+          4,
+          4
+        ],
+        "to": [
+          9,
+          4,
+          5
+        ],
+        "lotus_gained": [
+          2
+        ],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "NORTH",
+        "from": [
+          9,
+          4,
+          5
+        ],
+        "to": [
+          9,
+          4,
+          4
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "NORTH",
+        "from": [
+          9,
+          4,
+          4
+        ],
+        "to": [
+          9,
+          4,
+          3
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "NORTH",
+        "from": [
+          9,
+          4,
+          3
+        ],
+        "to": [
+          9,
+          4,
+          2
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "WEST",
+        "from": [
+          9,
+          4,
+          2
+        ],
+        "to": [
+          8,
+          4,
+          2
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "STAIRS_UP",
+        "direction": "NORTH",
+        "from": [
+          8,
+          4,
+          2
+        ],
+        "to": [
+          8,
+          5,
+          0
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      }
+    ]
+  },
+  "deadlocks": {
+    "dead_states": 758,
+    "dead_without_moves": 0,
+    "dead_entries": 13,
+    "one_way_states": 1462,
+    "example": [
+      {
+        "action": "WALK",
+        "direction": "WEST",
+        "from": [
+          5,
+          1,
+          8
+        ],
+        "to": [
+          4,
+          1,
+          8
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "WEST",
+        "from": [
+          4,
+          1,
+          8
+        ],
+        "to": [
+          3,
+          1,
+          8
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "WEST",
+        "from": [
+          3,
+          1,
+          8
+        ],
+        "to": [
+          2,
+          1,
+          8
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "STAIRS_UP",
+        "direction": "NORTH",
+        "from": [
+          2,
+          1,
+          8
+        ],
+        "to": [
+          2,
+          2,
+          6
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "NORTH",
+        "from": [
+          2,
+          2,
+          6
+        ],
+        "to": [
+          2,
+          2,
+          5
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "NORTH",
+        "from": [
+          2,
+          2,
+          5
+        ],
+        "to": [
+          2,
+          2,
+          4
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "EAST",
+        "from": [
+          2,
+          2,
+          4
+        ],
+        "to": [
+          3,
+          2,
+          4
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "EAST",
+        "from": [
+          3,
+          2,
+          4
+        ],
+        "to": [
+          4,
+          2,
+          4
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "NORTH",
+        "from": [
+          4,
+          2,
+          4
+        ],
+        "to": [
+          4,
+          2,
+          3
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "PUSH",
+        "direction": "WEST",
+        "from": [
+          4,
+          2,
+          3
+        ],
+        "to": [
+          3,
+          2,
+          3
+        ],
+        "crate_from": [
+          3,
+          2,
+          3
+        ],
+        "crate_to": [
+          2,
+          2,
+          3
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "PUSH",
+        "direction": "WEST",
+        "from": [
+          3,
+          2,
+          3
+        ],
+        "to": [
+          2,
+          2,
+          3
+        ],
+        "crate_from": [
+          2,
+          2,
+          3
+        ],
+        "crate_to": [
+          1,
+          2,
+          3
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "PUSH",
+        "direction": "WEST",
+        "from": [
+          2,
+          2,
+          3
+        ],
+        "to": [
+          1,
+          2,
+          3
+        ],
+        "crate_from": [
+          1,
+          2,
+          3
+        ],
+        "crate_to": [
+          0,
+          2,
+          3
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      }
+    ]
+  },
+  "entrances": [],
+  "portals": [],
+  "warnings": [],
+  "measures": {
+    "note": "measures of this level, not a difficulty score",
+    "optimal_cost": 15,
+    "actions_by_kind": {
+      "WALK": 10,
+      "STAIRS_UP": 2,
+      "PUSH": 2,
+      "LADDER_UP": 1
+    },
+    "mechanics_used": [
+      "LADDER_UP",
+      "PUSH",
+      "STAIRS_UP"
+    ],
+    "pushes_in_solution": 2,
+    "cranks_in_solution": 0,
+    "states_visited": 3127,
+    "average_branching_factor": 3.006,
+    "dead_state_fraction": 0.2424,
+    "lotus_reachable": 3,
+    "lotus_total": 3,
+    "lotus_on_optimal_solution": 0
+  }
+}

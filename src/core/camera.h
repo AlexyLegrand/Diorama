@@ -3,6 +3,8 @@
 
 #include "raylib.h"
 
+#define CAMERA_DISTANCE_MIN 4.0f
+
 typedef struct {
     Vector3 target;
     int yaw_step;
@@ -10,6 +12,8 @@ typedef struct {
     float yaw;
     float pitch;
     float distance;
+    float distance_goal; /* distance springs toward it; the wheel edits it */
+    float distance_velocity;
     float yaw_velocity;
     float pitch_velocity;
 } OrbitCamera;
@@ -17,6 +21,9 @@ typedef struct {
 OrbitCamera orbit_camera_init(Vector3 target);
 
 void orbit_camera_update(OrbitCamera *oc);
+
+/* Sets where the distance spring settles (clamped). */
+void orbit_camera_set_goal(OrbitCamera *oc, float distance);
 
 void orbit_camera_fit(OrbitCamera *oc, Vector3 size);
 

@@ -1,5 +1,6 @@
 #include "render/block_render.h"
 #include "render/lighting.h"
+#include "render/switch_render.h"
 #include "core/asset_path.h"
 #include "raymath.h"
 #include "rlgl.h"
@@ -26,6 +27,12 @@
 #define ICE_FALLBACK_TINT   ((Color){ 200, 235, 255, 255 })
 
 static Model block_models[BLOCK_COUNT];
+#define MATERIAL_COUNT 4
+static const char *MATERIAL_PATHS[MATERIAL_COUNT] = {
+    NULL, "assets/blocks/block_stone.glb", "assets/blocks/block_wood.glb", "assets/blocks/block_brick.glb",
+};
+static Model material_models[MATERIAL_COUNT]; /* index 0 unused: the default block */
+static bool material_loaded[MATERIAL_COUNT];
 static Model seed_pedestal;
 static Vector3 star_center;
 static bool star_drawn;
@@ -115,6 +122,14 @@ void block_render_load(const char *world_dir)
             lighting_apply(&block_models[i]);
         }
     }
+    for (int m = 1; m < MATERIAL_COUNT; m++) {
+        const char *path = asset_for_world(world_dir, MATERIAL_PATHS[m]);
+        material_loaded[m] = FileExists(path);
+        if (material_loaded[m]) {
+            material_models[m] = LoadModel(path);
+            lighting_apply(&material_models[m]);
+        }
+    }
     seed_pedestal = LoadModel(PEDESTAL_MODEL_PATH);
     lighting_apply(&seed_pedestal);
     crank_anims = LoadModelAnimations(CRANK_MODEL_PATH, &crank_anim_count);
@@ -175,6 +190,12 @@ void block_render_unload(void)
     for (int i = 0; i < BLOCK_COUNT; i++) {
         if (BLOCK_MODEL_PATHS[i] != NULL) {
             UnloadModel(block_models[i]);
+        }
+    }
+    for (int m = 1; m < MATERIAL_COUNT; m++) {
+        if (material_loaded[m]) {
+            UnloadModel(material_models[m]);
+            material_loaded[m] = false;
         }
     }
     UnloadModel(seed_pedestal);
@@ -245,8 +266,19 @@ static float crank_model_angle(Direction wheel_side)
 
 void draw_block(int x, int y, int z, Cell cell)
 {
+    draw_block_material(x, y, z, cell, 0);
+}
+
+void draw_block_material(int x, int y, int z, Cell cell, int material)
+{
     Vector3 center = { .x = x, .y = y, .z = z };
 
+    if (cell.type == BLOCK_GROUND && material > 0 && material < MATERIAL_COUNT && material_loaded[material]) {
+        lighting_set_detail(true);
+        draw_model(material_models[material], center, 0.0f, 1.0f, WHITE);
+        lighting_set_detail(false);
+        return;
+    }
     draw_block_at(center, cell);
 }
 
@@ -292,6 +324,9 @@ void draw_block_at(Vector3 center, Cell cell)
         }
         draw_model(block_models[cell.type], center, crank_model_angle(cell.dir), CRANK_SCALE, WHITE);
         lighting_set_rim_boost(0.0f);
+        break;
+    case BLOCK_TOGGLE:
+        switch_render_draw_toggle(center);
         break;
     case BLOCK_EMPTY:
     case BLOCK_PROP:

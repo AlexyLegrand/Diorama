@@ -44,9 +44,28 @@ static const int MENU_GAP = 20;
 static const char *PORTRAIT_PATH = "assets/hud/sprout_portrait.png";
 static const char *PORTRAIT_IDLE_PATH = "assets/hud/sprout_portrait_idle_sheet.png";
 static const char *PORTRAIT_HAPPY_PATH = "assets/hud/sprout_portrait_happy_sheet.png";
+static const char *PORTRAIT_HURT_PATH = "assets/hud/sprout_portrait_hurt_sheet.png";
+static const char *PORTRAIT_WAVE_PATH = "assets/hud/sprout_portrait_wave_sheet.png";
+static const char *PORTRAIT_WORRIED_PATH = "assets/hud/sprout_portrait_worried_sheet.png";
+static const float PORTRAIT_SQUASH = 1.12f;
+static const float PORTRAIT_SQUASH_TIME = 0.15f;
+static const int PORTRAIT_HURT_SHAKE = 3;
+static const float PORTRAIT_SHAKE_HZ = 30.0f;
 static const char *ICON_FULL_PATH = "assets/hud/crystal_lotus_icon.png";
 static const char *ICON_EMPTY_PATH = "assets/hud/crystal_lotus_icon_empty.png";
 static const char *SEED_ICON_PATH = "assets/hud/golden_seed_icon.png";
+static const char *PETAL_ICON_PATH = "assets/hud/petal_icon.png";
+static const char *MEDAL_PATH = "assets/hud/challenge_medal.png";
+static const char *MEDAL_EMPTY_PATH = "assets/hud/challenge_medal_empty.png";
+static const float MEDAL_LABEL_SHARE = 0.4f;   /* medal dot size against the map label height */
+static const int PLATE_MEDAL_SIZE = 56;
+static const int PLATE_TEXT_SIZE = 30;
+static const int PLATE_PAD = 18;
+static const float PLATE_Y_RATIO = 0.32f;
+static const float PLATE_POP_TIME = 0.35f;
+static const float PLATE_DELAY = 0.9f;
+static const int SUMMARY_TEXT_SIZE = 30;
+static const int CARD_CHALLENGE_SIZE = 22;
 static const float PORTRAIT_FPS = 12.5f;
 static const int PORTRAIT_SIZE = 100;
 static const int HUD_NUMBER_SIZE = 40;
@@ -112,10 +131,12 @@ static const float CARD_TOP_RATIO = 0.22f;
 static const float CARD_POP_TIME = 0.3f;
 static const float CARD_HOLD_TIME = 1.8f;
 static const float CARD_OUT_TIME = 0.4f;
+static const float CARD_OUT_BACK = 1.7f;
 static const Color CARD_FILL = { 250, 240, 215, 255 };
 static const Color CARD_EDGE = { 90, 60, 40, 255 };
 static const Color CARD_TAIL_FILL = { 220, 200, 165, 255 };
 static const Color CARD_TEXT = { 70, 45, 30, 255 };
+static const Color STAMP_GOLD = { 190, 120, 10, 255 };
 static const Color PAD_OPEN = { 245, 245, 255, 255 };
 static const Color PAD_DONE = { 255, 203, 0, 255 };
 static const Color PAD_LOCKED = { 90, 90, 100, 255 };
@@ -134,11 +155,20 @@ static Font font;
 static Texture2D portrait;
 static Texture2D portrait_idle;
 static Texture2D portrait_happy;
+static Texture2D portrait_hurt;
+static Texture2D portrait_wave;
+static Texture2D portrait_worried;
 static Texture2D icon_full;
 static Texture2D icon_empty;
 static Texture2D seed_icon;
+static Texture2D petal_icon;
+static Texture2D medal;
+static Texture2D medal_empty;
+static const bool *map_medals;
 static Image icon_source;
-static double cheer_start = -1000.0;
+static double shot_start = -1000.0;
+static PortraitShot shot_kind = PORTRAIT_WAVE;
+static bool portrait_worried_on;
 
 static Texture2D load_hud_texture(const char *path)
 {
@@ -163,8 +193,14 @@ void ui_load_hud(void)
     portrait = load_hud_texture(PORTRAIT_PATH);
     portrait_idle = load_hud_texture(PORTRAIT_IDLE_PATH);
     portrait_happy = load_hud_texture(PORTRAIT_HAPPY_PATH);
+    portrait_hurt = load_hud_texture(PORTRAIT_HURT_PATH);
+    portrait_wave = load_hud_texture(PORTRAIT_WAVE_PATH);
+    portrait_worried = load_hud_texture(PORTRAIT_WORRIED_PATH);
     icon_empty = load_hud_texture(ICON_EMPTY_PATH);
     seed_icon = load_hud_texture(SEED_ICON_PATH);
+    petal_icon = load_hud_texture(PETAL_ICON_PATH);
+    medal = load_hud_texture(MEDAL_PATH);
+    medal_empty = load_hud_texture(MEDAL_EMPTY_PATH);
     icon_source = FileExists(ICON_FULL_PATH) ? LoadImage(ICON_FULL_PATH) : (Image){0};
     if (IsImageValid(icon_source)) {
         ImageFormat(&icon_source, PIXELFORMAT_UNCOMPRESSED_R8G8B8A8);
@@ -176,9 +212,15 @@ void ui_unload_hud(void)
     unload_hud_texture(&portrait);
     unload_hud_texture(&portrait_idle);
     unload_hud_texture(&portrait_happy);
+    unload_hud_texture(&portrait_hurt);
+    unload_hud_texture(&portrait_wave);
+    unload_hud_texture(&portrait_worried);
     unload_hud_texture(&icon_full);
     unload_hud_texture(&icon_empty);
     unload_hud_texture(&seed_icon);
+    unload_hud_texture(&petal_icon);
+    unload_hud_texture(&medal);
+    unload_hud_texture(&medal_empty);
     if (IsImageValid(icon_source)) {
         UnloadImage(icon_source);
     }
@@ -202,9 +244,35 @@ void ui_set_collectible_hue(float hue)
     UnloadImage(tinted);
 }
 
-void ui_portrait_cheer(void)
+static Texture2D shot_sheet(PortraitShot shot)
 {
-    cheer_start = GetTime();
+    Texture2D sheets[] = { portrait_happy, portrait_hurt, portrait_wave };
+
+    return IsTextureValid(sheets[shot]) ? sheets[shot] : portrait_idle;
+}
+
+static bool shot_playing(PortraitShot shot, double start)
+{
+    Texture2D sheet = shot_sheet(shot);
+
+    return IsTextureValid(sheet) && (GetTime() - start) * PORTRAIT_FPS < sheet.width / (float)sheet.height;
+}
+
+void ui_portrait_play(PortraitShot shot)
+{
+    /* indexed by PortraitShot: hurt > happy > wave */
+    static const int priority[] = { 2, 3, 1 };
+
+    if (shot_playing(shot_kind, shot_start) && priority[shot] < priority[shot_kind]) {
+        return;
+    }
+    shot_kind = shot;
+    shot_start = GetTime();
+}
+
+void ui_portrait_set_worried(bool worried)
+{
+    portrait_worried_on = worried;
 }
 
 float ui_scale(void)
@@ -660,7 +728,9 @@ static void draw_menu_hint(MenuHint hint)
     draw_hint_line(keys, words, count, (GetScreenWidth() - width) / 2, hint_strip_y());
 }
 
-static void draw_map_label(Rectangle box, const char *label, int size, bool done, bool unlocked)
+static void draw_tex_or_dot(Texture2D texture, int x, int y, int size, Color dot);
+
+static void draw_map_label(Rectangle box, const char *label, int size, bool done, bool unlocked, bool challenge)
 {
     int o = ui_px(LABEL_OUTLINE);
     Color fill = done ? LABEL_DONE_FILL : (unlocked ? KEY_CAP_FILL : LABEL_LOCKED_FILL);
@@ -669,6 +739,10 @@ static void draw_map_label(Rectangle box, const char *label, int size, bool done
     DrawRectangleRounded(box, 1.0f, PANEL_SEGMENTS * 2, fill);
     ui_text(label, (int)(box.x + (box.width - ui_measure(label, size)) / 2), (int)(box.y + (box.height - size) / 2), size,
             unlocked ? KEY_CAP_TEXT : LABEL_LOCKED_TEXT);
+    if (challenge) {
+        int m = (int)(box.height * MEDAL_LABEL_SHARE * 2.0f);
+        draw_tex_or_dot(medal, (int)(box.x + box.width - m * 0.6f), (int)(box.y - m * 0.4f), m, GOLD);
+    }
 }
 
 static int compare_label_y(const void *a, const void *b)
@@ -721,7 +795,7 @@ static void draw_map_labels(Camera3D camera, const Level *map, const bool comple
     }
     push_labels_up(boxes, order, count);
     for (int i = 0; i < count; i++) {
-        draw_map_label(boxes[i], TextFormat("%d", i + 1), size, completed[i], ui_level_unlocked(completed, i));
+        draw_map_label(boxes[i], TextFormat("%d", i + 1), size, completed[i], ui_level_unlocked(completed, i), map_medals != NULL && map_medals[i]);
     }
 }
 
@@ -735,10 +809,10 @@ void ui_draw_map_hud(Camera3D camera, const Level *map, const bool completed[], 
     for (int i = 0; i < 4; i++) {
         strncat(walk, settings_key_name(settings_key(walk_actions[i])), KEY_NAME_MAX);
     }
-    const char *keys[] = { walk, tr(TXT_KEY_ARROWS), tr(TXT_KEY_ESC) };
-    const char *words[] = { tr(TXT_HINT_WALK), tr(TXT_HINT_CAMERA), tr(TXT_HINT_PAUSE) };
+    const char *keys[] = { walk, tr(TXT_KEY_ARROWS), settings_key_name(settings_key(ACTION_CAMERA_VIEW)), tr(TXT_KEY_ESC) };
+    const char *words[] = { tr(TXT_HINT_WALK), tr(TXT_HINT_CAMERA), tr(TXT_HINT_VIEW), tr(TXT_HINT_PAUSE) };
     if (show_hints) {
-        draw_hint_line(keys, words, 3, ui_px(HUD_MARGIN), hint_strip_y());
+        draw_hint_line(keys, words, 4, ui_px(HUD_MARGIN), hint_strip_y());
     }
     if (entrance_here >= 0) {
         draw_prompt(ui_level_unlocked(completed, entrance_here)
@@ -751,11 +825,12 @@ void ui_draw_map_hud(Camera3D camera, const Level *map, const bool completed[], 
 
 void hud_draw(bool show_hints)
 {
-    const char *keys[] = { settings_key_name(settings_key(ACTION_RESTART)), tr(TXT_KEY_ESC) };
-    const char *words[] = { tr(TXT_HINT_RESTART), tr(TXT_HINT_PAUSE) };
+    const char *keys[] = { settings_key_name(settings_key(ACTION_RESTART)), settings_key_name(settings_key(ACTION_CAMERA_VIEW)),
+                           tr(TXT_KEY_ESC) };
+    const char *words[] = { tr(TXT_HINT_RESTART), tr(TXT_HINT_VIEW), tr(TXT_HINT_PAUSE) };
 
     if (show_hints) {
-        draw_hint_line(keys, words, 2, ui_px(HUD_MARGIN), hint_strip_y());
+        draw_hint_line(keys, words, 3, ui_px(HUD_MARGIN), hint_strip_y());
     }
 }
 
@@ -782,18 +857,30 @@ static void draw_hud_number(const char *text, int x, int y, int size)
 
 static void draw_portrait(int x, int y, int size)
 {
-    double since_cheer = GetTime() - cheer_start;
-    bool happy = IsTextureValid(portrait_happy)
-                 && since_cheer * PORTRAIT_FPS < portrait_happy.width / (float)portrait_happy.height;
-    Texture2D sheet = happy ? portrait_happy : portrait_idle;
-    double time = happy ? since_cheer : GetTime();
+    bool playing = shot_playing(shot_kind, shot_start);
+    double since = GetTime() - shot_start;
+    Texture2D sheet = playing ? shot_sheet(shot_kind) : portrait_idle;
+    double time = playing ? since : GetTime();
 
+    if (!playing && portrait_worried_on && IsTextureValid(portrait_worried)) {
+        sheet = portrait_worried;
+    }
     if (!IsTextureValid(sheet)) {
         if (IsTextureValid(portrait)) {
             Rectangle full = { 0.0f, 0.0f, (float)portrait.width, (float)portrait.height };
             draw_texture_at(portrait, full, x, y, size, WHITE);
         }
         return;
+    }
+    if (playing && since < PORTRAIT_SQUASH_TIME) {
+        float grow = PORTRAIT_SQUASH - (PORTRAIT_SQUASH - 1.0f) * (float)(since / PORTRAIT_SQUASH_TIME);
+        int bigger = (int)(size * grow);
+        x -= (bigger - size) / 2;
+        y -= (bigger - size) / 2;
+        size = bigger;
+    }
+    if (playing && shot_kind == PORTRAIT_HURT) {
+        x += (int)(sinf((float)since * PORTRAIT_SHAKE_HZ) * ui_px(PORTRAIT_HURT_SHAKE));
     }
     int frames = sheet.width / sheet.height;
     int frame = (int)(time * PORTRAIT_FPS) % frames;
@@ -813,6 +900,7 @@ void ui_draw_lives(int lives)
     int y = ui_px(HUD_MARGIN);
     int number = ui_px(HUD_NUMBER_SIZE);
 
+    ui_portrait_set_worried(lives == 1);
     draw_portrait(x, y, size);
     draw_hud_number(TextFormat("×%d", lives), x + size + ui_px(HUD_PADDING), y + (size - number) / 2, number);
 }
@@ -845,12 +933,79 @@ void ui_draw_collectible_slots(int count, const bool owned[], const float pop_ag
     }
 }
 
+static void draw_tex_or_dot(Texture2D texture, int x, int y, int size, Color dot)
+{
+    if (IsTextureValid(texture)) {
+        draw_texture_at(texture, (Rectangle){ 0.0f, 0.0f, (float)texture.width, (float)texture.height }, x, y, size, WHITE);
+    } else {
+        DrawCircleV((Vector2){ x + size / 2.0f, y + size / 2.0f }, size / 3.0f, dot);
+    }
+}
+
+/* Petal counter, one row under the lotus slots. */
+void ui_draw_petals(int count, float pop_age)
+{
+    int size = ui_px(ICON_SIZE);
+    int x = ui_px(HUD_MARGIN);
+    int y = portrait_bottom() + 2 * ui_px(ICON_GAP) + size;
+    int number = ui_px(HUD_NUMBER_SIZE) * 3 / 4;
+    float pop = (pop_age >= 0.0f && pop_age < ICON_POP_TIME) ? sinf(PI * pop_age / ICON_POP_TIME) * ICON_POP_AMOUNT : 0.0f;
+    int scaled = (int)(size * (1.0f + pop));
+    int offset = (scaled - size) / 2;
+
+    draw_tex_or_dot(petal_icon, x - offset, y - offset, scaled, GOLD);
+    draw_hud_number(TextFormat("×%d", count), x + size + ui_px(HUD_PADDING), y + (size - number) / 2, number);
+}
+
+void ui_set_map_medals(const bool *done)
+{
+    map_medals = done;
+}
+
+/* One centered line under the pause title card (row 1, 2, ...). */
+void ui_draw_summary_line(const char *text, int row)
+{
+    int size = ui_px(SUMMARY_TEXT_SIZE);
+    int y = (int)(GetScreenHeight() * CARD_HEIGHT) + ui_px(CARD_SIZE) + row * (size + ui_px(ICON_GAP));
+
+    draw_centered(text, y, size, WHITE);
+}
+
+/* Victory plate under the stamp: medal, challenge text, result. result 1 = cleared, 2 = failed. */
+void ui_draw_challenge_plate(const char *text, int result, float age)
+{
+    float t = (age - PLATE_DELAY) / PLATE_POP_TIME;
+
+    if (t <= 0.0f) {
+        return;
+    }
+    t = fminf(t, 1.0f);
+    const char *status = tr(result == 1 ? TXT_CHALLENGE_DONE : TXT_CHALLENGE_FAILED);
+    int size = ui_px(PLATE_TEXT_SIZE);
+    int medal_size = ui_px(PLATE_MEDAL_SIZE);
+    int pad = ui_px(PLATE_PAD);
+    int width = fmaxf((float)ui_measure(text, size), (float)ui_measure(status, size)) + medal_size + 3 * pad;
+    int height = 2 * size + 2 * pad + ui_px(ICON_GAP);
+    float pop = 0.6f + 0.4f * (1.0f - (1.0f - t) * (1.0f - t)) + (result == 1 ? sinf(t * PI) * 0.12f : 0.0f);
+    Rectangle plate = { (GetScreenWidth() - width * pop) / 2.0f, GetScreenHeight() * PLATE_Y_RATIO, width * pop, height * pop };
+    float edge = ui_px(CARD_OUTLINE) * pop;
+
+    DrawRectangleRounded((Rectangle){ plate.x - edge, plate.y - edge, plate.width + 2 * edge, plate.height + 2 * edge }, 0.3f, PANEL_SEGMENTS, CARD_EDGE);
+    DrawRectangleRounded(plate, 0.3f, PANEL_SEGMENTS, CARD_FILL);
+    int ms = (int)(medal_size * pop);
+    draw_tex_or_dot(result == 1 ? medal : medal_empty, (int)(plate.x + pad * pop), (int)(plate.y + (plate.height - ms) / 2), ms, GOLD);
+    int tx = (int)(plate.x + (2 * pad) * pop + ms);
+    int ts = (int)(size * pop);
+    ui_text(text, tx, (int)(plate.y + pad * pop), ts, CARD_TEXT);
+    ui_text(status, tx, (int)(plate.y + pad * pop) + ts + (int)(ui_px(ICON_GAP) * pop), ts, result == 1 ? STAMP_GOLD : CARD_TEXT);
+}
+
 void ui_draw_level_card(const char *text, float alpha)
 {
     draw_centered(text, (int)(GetScreenHeight() * CARD_HEIGHT), ui_px(CARD_SIZE), Fade(GOLD, alpha));
 }
 
-void ui_draw_map_counters(int seeds, int collectibles)
+void ui_draw_map_counters(int seeds, int collectibles, int petals)
 {
     int size = ui_px(MAP_ICON_SIZE);
     int number = ui_px(HUD_NUMBER_SIZE) * 3 / 4;
@@ -869,9 +1024,13 @@ void ui_draw_map_counters(int seeds, int collectibles)
     y += size + ui_px(ICON_GAP);
     draw_icon(true, x, y, size);
     draw_hud_number(TextFormat("×%d", collectibles), x + size + pad, y + (size - number) / 2, number);
+    y += size + ui_px(ICON_GAP);
+    draw_tex_or_dot(petal_icon, x, y, size, GOLD);
+    draw_hud_number(TextFormat("×%d", petals), x + size + pad, y + (size - number) / 2, number);
 }
 
 static char card_title[64];
+static char card_challenge[96];
 static int card_level;
 static float card_age = 1000.0f;
 
@@ -879,9 +1038,15 @@ void ui_title_card_start(const char *title, int level_number)
 {
     snprintf(card_title, sizeof card_title, "%s", title);
     card_level = level_number;
+    card_challenge[0] = '\0';
     card_age = 0.0f;
     pill_scale[PILL_MAX] = 0.0f;
     pill_velocity[PILL_MAX] = 0.0f;
+}
+
+void ui_title_card_set_challenge(const char *text)
+{
+    snprintf(card_challenge, sizeof card_challenge, "%s", text != NULL ? text : "");
 }
 
 static void draw_card_tail(Rectangle plate, bool left, float scale)
@@ -908,33 +1073,47 @@ void ui_title_card_draw(void)
         return;
     }
     card_age += fminf(GetFrameTime(), PILL_MAX_DT);
-    float scale = pill_step(PILL_MAX, 1.0f);
-    float out = fmaxf(0.0f, (card_age - CARD_POP_TIME - CARD_HOLD_TIME) / CARD_OUT_TIME);
-    float alpha = 1.0f - fminf(out, 1.0f);
+    float out = fminf(1.0f, fmaxf(0.0f, (card_age - CARD_POP_TIME - CARD_HOLD_TIME) / CARD_OUT_TIME));
+    /* pop-out: ease-in-back shrink, everything opaque (stacked translucent layers looked like a grey box) */
+    float scale = out > 0.0f ? 1.0f - out * out * ((CARD_OUT_BACK + 1.0f) * out - CARD_OUT_BACK) : pill_step(PILL_MAX, 1.0f);
+    if (scale <= 0.0f) {
+        return;
+    }
     int name_size = (int)(ui_px(CARD_NAME_SIZE) * scale);
     int sub_size = (int)(ui_px(CARD_SUB_SIZE) * scale);
     const char *sub = card_level > 0 ? TextFormat(tr(TXT_CARD_LEVEL), card_level) : NULL;
     int text_w = ui_measure(card_title, name_size);
     int sub_h = sub != NULL ? sub_size + (int)(ui_px(CARD_SUB_GAP) * scale) : 0;
+    int goal_size = (int)(ui_px(CARD_CHALLENGE_SIZE) * scale);
+    const char *goal = card_challenge[0] != '\0' ? TextFormat(tr(TXT_CHALLENGE_LABEL), card_challenge) : NULL;
+    int goal_h = goal != NULL ? goal_size + (int)(ui_px(CARD_SUB_GAP) * scale) : 0;
+
+    if (goal != NULL && ui_measure(goal, goal_size) > text_w) {
+        text_w = ui_measure(goal, goal_size);
+    }
 
     if (sub != NULL && ui_measure(sub, sub_size) > text_w) {
         text_w = ui_measure(sub, sub_size);
     }
-    Rectangle plate = { 0.0f, 0.0f, text_w + 2.0f * ui_px(CARD_PAD_X) * scale, name_size + sub_h + 2.0f * ui_px(CARD_PAD_Y) * scale };
+    Rectangle plate = { 0.0f, 0.0f, text_w + 2.0f * ui_px(CARD_PAD_X) * scale, name_size + sub_h + goal_h + 2.0f * ui_px(CARD_PAD_Y) * scale };
     float cx = GetScreenWidth() / 2.0f;
-    float cy = GetScreenHeight() * CARD_TOP_RATIO - ui_px(CARD_RISE) * fminf(out, 1.0f) + plate.height / 2.0f;
+    float cy = GetScreenHeight() * CARD_TOP_RATIO - ui_px(CARD_RISE) * out + plate.height / 2.0f;
     float edge = ui_px(CARD_OUTLINE) * scale;
 
     plate.x = cx - plate.width / 2.0f;
     plate.y = cy - plate.height / 2.0f;
     draw_card_tail(plate, true, scale);
     draw_card_tail(plate, false, scale);
-    DrawRectangleRounded((Rectangle){ plate.x - edge, plate.y - edge, plate.width + 2 * edge, plate.height + 2 * edge }, 0.3f, PANEL_SEGMENTS, Fade(CARD_EDGE, alpha));
-    DrawRectangleRounded(plate, 0.3f, PANEL_SEGMENTS, Fade(CARD_FILL, alpha));
+    DrawRectangleRounded((Rectangle){ plate.x - edge, plate.y - edge, plate.width + 2 * edge, plate.height + 2 * edge }, 0.3f, PANEL_SEGMENTS, CARD_EDGE);
+    DrawRectangleRounded(plate, 0.3f, PANEL_SEGMENTS, CARD_FILL);
     int y = (int)(plate.y + ui_px(CARD_PAD_Y) * scale);
     if (sub != NULL) {
-        ui_text(sub, (int)(cx - ui_measure(sub, sub_size) / 2.0f), y, sub_size, Fade(CARD_TEXT, alpha));
+        ui_text(sub, (int)(cx - ui_measure(sub, sub_size) / 2.0f), y, sub_size, CARD_TEXT);
         y += sub_h;
     }
-    ui_text(card_title, (int)(cx - ui_measure(card_title, name_size) / 2.0f), y, name_size, Fade(CARD_TEXT, alpha));
+    ui_text(card_title, (int)(cx - ui_measure(card_title, name_size) / 2.0f), y, name_size, CARD_TEXT);
+    if (goal != NULL) {
+        y += name_size + (int)(ui_px(CARD_SUB_GAP) * scale);
+        ui_text(goal, (int)(cx - ui_measure(goal, goal_size) / 2.0f), y, goal_size, CARD_TEXT);
+    }
 }

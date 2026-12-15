@@ -25,11 +25,30 @@ void ui_draw_level_card(const char *text, float alpha);
 
 void ui_menu_restart_animation(void);
 
-void ui_draw_map_counters(int seeds, int collectibles);
+void ui_draw_map_counters(int seeds, int collectibles, int petals);
+
+void ui_draw_petals(int count, float pop_age);
+
+/* Medal dots on the map labels: done[i] per entrance (the array must outlive the frame). */
+void ui_set_map_medals(const bool *done);
+
+void ui_draw_summary_line(const char *text, int row);
+
+/* result: 1 cleared, 2 failed; age: seconds since victory. */
+void ui_draw_challenge_plate(const char *text, int result, float age);
+
+/* Third line of the level title card (NULL clears it). */
+void ui_title_card_set_challenge(const char *text);
 
 void ui_set_collectible_hue(float hue);
 
-void ui_portrait_cheer(void);
+typedef enum { PORTRAIT_HAPPY, PORTRAIT_HURT, PORTRAIT_WAVE } PortraitShot;
+
+/* Plays a one-shot expression; a lower priority one (hurt > happy > wave) is ignored while a higher one plays. */
+void ui_portrait_play(PortraitShot shot);
+
+/* Looping worried face (one life left) instead of idle. */
+void ui_portrait_set_worried(bool worried);
 
 void ui_text(const char *text, int x, int y, int size, Color color);
 

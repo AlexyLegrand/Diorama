@@ -1,0 +1,147 @@
+{
+  "schema_version": 1,
+  "level": "levels/world_2/map.txt",
+  "status": "UNSOLVABLE",
+  "error": null,
+  "plates": 0,
+  "toggles": 0,
+  "enemies": 0,
+  "petals": {
+    "total": 0,
+    "reachable": 0,
+    "unreachable": []
+  },
+  "size": [
+    11,
+    7,
+    9
+  ],
+  "start": [
+    3,
+    1,
+    7
+  ],
+  "limits": {
+    "max_states": 1000000,
+    "max_seconds": 0.0
+  },
+  "goal_exists": false,
+  "goal_reachable": false,
+  "goal": null,
+  "optimal_cost": null,
+  "solution": [],
+  "search": {
+    "complete": true,
+    "limit": "none",
+    "states_visited": 80,
+    "states_expanded": 80,
+    "transitions_examined": 320,
+    "transitions_valid": 228,
+    "time_ms": 0.07
+  },
+  "lotus": [],
+  "collect_all": null,
+  "deadlocks": null,
+  "entrances": [
+    {
+      "index": 1,
+      "pos": [
+        1,
+        2,
+        1
+      ],
+      "reachable": true
+    },
+    {
+      "index": 2,
+      "pos": [
+        3,
+        3,
+        1
+      ],
+      "reachable": true
+    },
+    {
+      "index": 3,
+      "pos": [
+        5,
+        3,
+        1
+      ],
+      "reachable": true
+    },
+    {
+      "index": 4,
+      "pos": [
+        7,
+        4,
+        1
+      ],
+      "reachable": true
+    },
+    {
+      "index": 5,
+      "pos": [
+        9,
+        4,
+        1
+      ],
+      "reachable": true
+    },
+    {
+      "index": 6,
+      "pos": [
+        0,
+        5,
+        4
+      ],
+      "reachable": true
+    },
+    {
+      "index": 7,
+      "pos": [
+        0,
+        5,
+        6
+      ],
+      "reachable": true
+    },
+    {
+      "index": 8,
+      "pos": [
+        0,
+        6,
+        8
+      ],
+      "reachable": true
+    }
+  ],
+  "portals": [
+    {
+      "which": "prev",
+      "pos": [
+        10,
+        1,
+        7
+      ],
+      "reachable": true
+    }
+  ],
+  "warnings": [
+    "NO_GOAL: no golden seed in the level (a world map?)"
+  ],
+  "measures": {
+    "note": "measures of this level, not a difficulty score",
+    "optimal_cost": null,
+    "actions_by_kind": {},
+    "mechanics_used": [],
+    "pushes_in_solution": 0,
+    "cranks_in_solution": 0,
+    "states_visited": 80,
+    "average_branching_factor": 2.85,
+    "dead_state_fraction": null,
+    "lotus_reachable": 0,
+    "lotus_total": 0,
+    "lotus_on_optimal_solution": 0
+  }
+}

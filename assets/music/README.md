@@ -21,6 +21,7 @@ Not used yet: `player/push.mp3`, `world/seed_idle.mp3` and `world/bird.mp3`.
 | `push.mp3` | `Push` |
 | `crank.mp3` | `Crank` (effort) |
 | `victory.mp3` | `Victory` (cheer) |
+| `hurt.mp3` | Hit by a Burr (life lost) |
 | `bump.mp3` | Move blocked (wall, stuck crate) |
 
 ## world/ — objects and ambience
@@ -36,6 +37,11 @@ Not used yet: `player/push.mp3`, `world/seed_idle.mp3` and `world/bird.mp3`.
 | `seed_collect.mp3` | Golden seed collected (`Collect`) |
 | `ambience_wind.mp3` | Wind and foliage (loop) |
 | `bird.mp3` | Bird flaps / chirps |
+| `burr_turn.mp3` | Burr turns around (very quiet huff) |
+| `burr_poof.mp3` | Burr knocked out by a falling crate |
+| `plate_down.mp3` / `plate_up.mp3` | Pressure plate pressed / released |
+| `block_move.mp3` | Toggle block rises or lowers |
+| `petal.wav` | Golden petal picked up (pitch rises along a row) |
 
 ## ui/ — menus and transitions
 
@@ -51,3 +57,4 @@ Not used yet: `player/push.mp3`, `world/seed_idle.mp3` and `world/bird.mp3`.
 | `transition.mp3` | Entering / leaving a level |
 | `restart.mp3` | Level restarted |
 | `unlock.mp3` | New level unlocked |
+| `challenge.mp3` | Bonus challenge cleared |

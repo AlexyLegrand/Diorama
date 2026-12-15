@@ -25,6 +25,9 @@ void block_render_draw_beam(Vector3 camera_position, Vector3 player_position);
 
 void draw_block(int x, int y, int z, Cell cell);
 
+/* material: render variant of a ground cell (0 default, 1 stone, 2 wood, 3 brick). */
+void draw_block_material(int x, int y, int z, Cell cell, int material);
+
 void draw_block_at(Vector3 center, Cell cell);
 
 #endif

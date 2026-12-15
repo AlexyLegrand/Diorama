@@ -1,0 +1,10 @@
+# Bonus challenge per level: LEVEL petals|nohit|pushes N|cranks N|time S (docs/specs/petals-challenges.md)
+# Times: optimal route estimated from WALK 2.5 / SLIDE 6 / CLIMB 1.5 cells per s, about x2 margin.
+1 petals
+2 time 15
+3 petals
+4 time 15
+5 time 20
+6 petals
+7 petals
+8 time 30

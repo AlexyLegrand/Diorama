@@ -49,7 +49,7 @@ static bool target_is_free(const Level *level, GridPos target)
         return false;
     }
     BlockType type = level->cells[target.y][target.x][target.z].type;
-    return type == BLOCK_EMPTY || type == BLOCK_PLATFORM;
+    return (type == BLOCK_EMPTY || type == BLOCK_PLATFORM) && !level->crate_blocked[target.y][target.x][target.z];
 }
 
 static bool player_rides(const PlatformMove *move, GridPos player)
@@ -71,7 +71,9 @@ bool platform_rotate(Level *level, GridPos player, PlatformMove *move)
     for (int i = 0; i < move->count; i++) {
         GridPos target = rotated(move->cells[i], move->pivot);
         bool on_player = target.x == player.x && target.y == player.y && target.z == player.z;
-        if (on_player || !target_is_free(level, target)) {
+        GridPos cell = move->cells[i];
+        bool burr_on_top = cell.y + 1 < LEVEL_MAX_HEIGHT && level->crate_blocked[cell.y + 1][cell.x][cell.z];
+        if (on_player || burr_on_top || !target_is_free(level, target)) {
             return false;
         }
     }

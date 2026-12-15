@@ -50,10 +50,19 @@ typedef struct {
     float lean;
     bool cranking;
     float crank_progress;
-    float climb_sound_timer;
+    float climb_distance;  /* distance climbed since the last ladder sound */
+    Vector3 path_origin;   /* where the current ladder or stairs move began */
+    float path_s;          /* signed distance along that path, 0 = origin */
+    float path_speed;      /* signed speed along the path, units/s */
+    bool path_controlled;  /* the path follows the input (ladders and stairs) */
+    int input_y;           /* screen-vertical key: +1 up, -1 down */
     bool bumping;
     PlayerAnim bump_anim;
     float bump_lock;
+    int pushes;           /* crate pushes since the level started */
+    float invulnerable;   /* seconds left of the blink after a hit */
+    float knock_time;     /* seconds left of the knock-back slide */
+    Vector2 knock;        /* knock-back velocity, units/s */
     float facing_angle;
     float squash;
     bool slide_thud;
@@ -74,6 +83,7 @@ typedef struct {
     bool wall_bumped;
     float idle_time;
     float fidget;
+    bool fidget_began; /* true for the one frame the idle fidget starts */
     bool crate_bounce;
     float crate_bounce_age;
 } Player;
@@ -108,6 +118,13 @@ bool player_usable_crank(const Player *player, const Level *level, GridPos *cran
 
 bool player_crate_bounce(const Player *player, GridPos *cell, float *squash);
 
+/* A hit: knock-back along `away` (unit vector), hard bump, 1.5 s of invulnerability. */
+void player_hurt(Player *player, Vector2 away);
+
+bool player_invulnerable(const Player *player);
+
 void player_draw(const Player *player);
+
+void player_draw_silhouette(const Player *player);
 
 #endif

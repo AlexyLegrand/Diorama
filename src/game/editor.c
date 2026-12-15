@@ -15,6 +15,9 @@ typedef struct {
 
 static const Tile TILES[] = {
     { '#', "Ground", NULL },
+    { 'S', "Stone", NULL },
+    { 'W', "Wood", NULL },
+    { 'K', "Brick", NULL },
     { 'c', "Crate", NULL },
     { '^', "Stairs", "^>v<" },
     { 'n', "Ladder", "nesw" },
@@ -33,6 +36,13 @@ static const Tile TILES[] = {
     { 'm', "Mushrooms", NULL },
     { 'I', "Ground with ivy", NULL },
     { 'V', "Ground with vines", NULL },
+    { '_', "Plate", NULL },
+    { 'R', "Toggle block (up)", "RL" },
+    { 'X', "Burr", "XZ" },
+    { '$', "Petal", NULL },
+    { '=', "Fence", NULL },
+    { '!', "Sign", NULL },
+    { 'H', "Pillar", NULL },
     { '1', "Level entrance", "123456789" },
     { '+', "Portal to next world", NULL },
     { '-', "Portal to previous world", NULL },

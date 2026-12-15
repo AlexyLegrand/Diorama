@@ -12,6 +12,9 @@ Prefer **CC0** (public domain, no attribution required) so the game can be share
 
 All other models, animations, textures and icons are made for Diorama in Blender.
 Music and sound effects are generated for Diorama: check the generator's terms before any commercial release.
+Generated with ElevenLabs sound effects, then trimmed and level-matched with ffmpeg (toad pass 2):
+`player/hurt.mp3`, `world/burr_turn.mp3`, `world/burr_poof.mp3`, `world/plate_down.mp3`, `world/plate_up.mp3`
+(same click, `plate_down` pitched down), `world/block_move.mp3`, `world/petal.wav`, `ui/challenge.mp3`.
 
 ## Where to find CC0 assets
 

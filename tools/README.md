@@ -4,27 +4,32 @@ Helpers to test the game, export models and keep assets clean. They need `uv` (a
 
 ## 1. Drive the game — `play.py`
 
-Launches `./diorama`, sends key presses to its window only, and saves screenshots in `tools/out/`.
-Your `progress.dat` and `settings.dat` are backed up before the run and restored after it.
+Default (internal) mode: runs `./diorama --hidden --script ...` in a hidden window. Nothing appears on your screen,
+input is injected inside the game, and `progress.dat` / `settings.dat` are neither read nor written (defaults, French).
 
 ```sh
 make
-uv run tools/play.py "key Return" "wait 3.5" "shot map" "hold z 0.8" "burst walk 8 0.1" "key Escape" "shot pause"
+uv run tools/play.py --level 1 3 --size 1920x1080 "wait 3" "shot start" "hold w 0.8" "shot walk" "perf 10"
 ```
 
 | Step | Effect |
 |---|---|
-| `key NAME` | Press and release a key (X key names: `Return`, `Escape`, `space`, `z`, `Left`...) |
-| `hold NAME[+NAME...] SECONDS` | Hold one or several keys down together (`hold z+d 0.6` walks a diagonal) |
+| `key NAME` | Press and release a key (`Return`, `Escape`, `space`, `Tab`, `w`, `Left`, `F2`...) |
+| `hold NAME[+NAME...] SECONDS` | Hold one or several keys down together (`hold w+d 0.6` walks a diagonal) |
 | `wait SECONDS` | Wait |
 | `shot NAME` | Save one screenshot `NAME.png` |
 | `burst NAME COUNT DELAY` | Save `COUNT` screenshots, `DELAY` seconds apart, to judge a movement |
+| `perf SECONDS` | Uncap the frame rate and print `perf: frames N avg X ms p95 Y ms max Z ms` |
 
-Options: `--level WORLD LEVEL` (start directly in a level, e.g. `--level 1 2`), `--map WORLD` (start on a world map), `--out DIR` (screenshot folder), `--start SECONDS` (wait after the window appears, default 4),
-`--keep-settings` (use your `settings.dat`; by default the game runs with default settings, windowed and in French,
-because screenshots do not work in fullscreen).
-Movement keys are physical positions: on AZERTY, forward is `z`.
-Do not type in other windows while it runs: key presses go to the focused window.
+Options: `--level WORLD LEVEL`, `--map WORLD`, `--file PATH` (play any level file), `--out DIR` (default `tools/out`), `--size WxH` (default 1280x720),
+`--start SECONDS` (wait before the first step, default 1).
+Key names are raylib keys, so letters are QWERTY physical positions: forward is `w` whatever your layout.
+Perf budget (1920x1080): avg <= 12 ms, p95 <= 16 ms on world 1 level 3, world 2 level 8, world 1 map.
+
+The game itself accepts `--hidden --size WxH --script FILE --out DIR` (script: one step per line, same verbs, plus `quit`).
+
+Legacy mode `--window` drives a visible window through X11 (X key names, AZERTY forward is `z`, `--keep-settings`,
+the window must keep the focus). Your saves are backed up and restored around the run.
 
 ## 2. Export from Blender — `export_glb.sh` and `glb_info.py`
 
@@ -53,10 +58,22 @@ To let Claude edit a scene live in the Blender window:
 
 This is a third-party project: read its code before installing it.
 
-## 3. Free assets
+## 3. Solve a level — `level_solver/`
+
+Exhaustive search with the game's own movement rules: is the seed reachable, which lotus and petals, dead ends.
+
+```sh
+make solver
+python3 -I tools/level_solver/solve.py levels/world_1/level_3.txt           # readable report (French)
+python3 -I tools/level_solver/solve.py levels/world_1/level_3.txt --json    # JSON, saved by the level agents in reports/
+```
+
+Details: `tools/level_solver/README.md`. Validation workflow: `docs/level_validation_workflow.md`.
+
+## 4. Free assets
 
 See `assets/CREDITS.md`: where to find CC0 assets, and the list every third-party asset must be added to.
 
-## 4. References
+## 5. References
 
 See `docs/references/`: screenshots and notes from other games. The images stay local and are not committed.

@@ -6,10 +6,14 @@ import argparse
 import os
 import subprocess
 import sys
+import tempfile
 import time
 
-from Xlib import X, XK, display, protocol
-from Xlib.ext import xtest
+try:
+    from Xlib import X, XK, display, protocol
+    from Xlib.ext import xtest
+except ImportError:  # internal mode does not need X11
+    X = None
 
 WINDOW_TIMEOUT = 15.0
 FOCUS_DELAY = 0.2
@@ -119,17 +123,48 @@ def restore_saves(saved):
             os.remove(name)
 
 
+def run_internal(args):
+    """Hidden window, injected input: nothing appears on the screen and the saves are never touched."""
+    command = ["./diorama", "--hidden", "--out", args.out, "--size", args.size]
+    if args.level:
+        command += ["--level"] + args.level
+    if args.map:
+        command += ["--map", args.map]
+    if args.file:
+        command += ["--file", args.file]
+    with tempfile.NamedTemporaryFile("w", suffix=".txt", delete=False) as f:
+        f.write("\n".join([f"wait {args.start}"] + args.steps + ["quit"]) + "\n")
+    try:
+        run = subprocess.run(command + ["--script", f.name], stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, text=True)
+    finally:
+        os.remove(f.name)
+    print("\n".join(l for l in run.stdout.splitlines() if l.startswith(("saved", "perf"))))
+    if run.returncode != 0:
+        sys.exit(f"diorama exited with status {run.returncode}")
+
+
 def main():
     parser = argparse.ArgumentParser(description="Drive Diorama with key presses and capture screenshots.")
     parser.add_argument("--out", default="tools/out", help="folder for screenshots")
-    parser.add_argument("--start", type=float, default=4.0, help="seconds to wait after the window appears")
+    parser.add_argument("--start", type=float, default=None, help="seconds to wait after the window appears")
     parser.add_argument("--level", nargs=2, metavar=("WORLD", "LEVEL"), help="start directly in a level (1-based)")
     parser.add_argument("--map", metavar="WORLD", help="start directly on a world map (1-based)")
+    parser.add_argument("--file", metavar="PATH", help="internal mode: play a level file (world 1 assets)")
+    parser.add_argument("--window", action="store_true", help="legacy mode: visible window driven through X11")
+    parser.add_argument("--internal", action="store_true", help="hidden window (default)")
+    parser.add_argument("--size", default="1280x720", help="internal mode window size WxH (1920x1080 for perf)")
     parser.add_argument("--keep-settings", action="store_true", help="use your settings.dat (fullscreen breaks captures)")
     parser.add_argument("steps", nargs="+")
     args = parser.parse_args()
 
     os.makedirs(args.out, exist_ok=True)
+    if args.start is None:
+        args.start = 4.0 if args.window else 1.0
+    if not args.window:
+        run_internal(args)
+        return
+    if X is None:
+        sys.exit("python-xlib missing: run with uv")
     saved = backup_saves()
     if not args.keep_settings and os.path.exists("settings.dat"):
         os.remove("settings.dat")

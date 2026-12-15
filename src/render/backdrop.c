@@ -21,7 +21,6 @@ static const struct {
     [SKY_SUN]             = { "sun",             "assets/sky/sun.glb",             false },
     [SKY_BIRD]            = { "bird",            "assets/sky/bird.glb",            true },
 };
-static const char *DOME_PATH = "assets/sky/sky_dome.glb";
 
 static const float ANIM_FPS = 60.0f;
 static const float BOB_SPEED = 0.35f;
@@ -32,7 +31,6 @@ static const float BIRD_CIRCLE_SPEED = 0.4f;
 #define SKY_SNOWFALL_MAX 200
 
 static Model models[SKY_KIND_COUNT];
-static Model dome;
 static ModelAnimation *bird_anims;
 static int bird_anim_count;
 
@@ -44,14 +42,12 @@ void backdrop_assets_load(const char *world_dir)
             lighting_apply(&models[i]);
         }
     }
-    dome = LoadModel(DOME_PATH);
     bird_anims = LoadModelAnimations(asset_for_world(world_dir, SKY_ASSETS[SKY_BIRD].path), &bird_anim_count);
 }
 
 void backdrop_assets_unload(void)
 {
     UnloadModelAnimations(bird_anims, bird_anim_count);
-    UnloadModel(dome);
     for (int i = 0; i < SKY_KIND_COUNT; i++) {
         UnloadModel(models[i]);
     }
@@ -186,16 +182,6 @@ bool backdrop_load(Backdrop *backdrop, const char *path)
     return ok;
 }
 
-void backdrop_draw_dome(Vector3 center)
-{
-    rlDisableDepthMask();
-    rlDisableBackfaceCulling();
-    DrawModel(dome, center, 1.0f, WHITE);
-    rlDrawRenderBatchActive();
-    rlEnableBackfaceCulling();
-    rlEnableDepthMask();
-}
-
 static void draw_model(SkyKind kind, Vector3 position, float yaw, float scale)
 {
     DrawModelEx(models[kind], position, (Vector3){ 0.0f, 1.0f, 0.0f }, yaw, (Vector3){ scale, scale, scale }, WHITE);
@@ -227,6 +213,7 @@ void backdrop_draw(const Backdrop *backdrop, Vector3 center, Camera3D camera)
         Vector3 anchor = { center.x + e->offset.x, center.y + e->offset.y, center.z + e->offset.z };
 
         if (e->kind == SKY_BIRD) {
+            lighting_set_sky(SKY_MODE_OBJECT);
             draw_bird(e, anchor, time, i);
             continue;
         }
@@ -238,6 +225,10 @@ void backdrop_draw(const Backdrop *backdrop, Vector3 center, Camera3D camera)
         if (e->kind != SKY_CLOUD_SEA) {
             anchor.y += sinf(time * BOB_SPEED + (float)i) * BOB_HEIGHT;
         }
+        bool cloud = e->kind == SKY_CLOUD_SMALL || e->kind == SKY_CLOUD_MEDIUM || e->kind == SKY_CLOUD_BIG
+                     || e->kind == SKY_CLOUD_SEA;
+        lighting_set_sky(cloud ? SKY_MODE_CLOUD : SKY_MODE_OBJECT);
         draw_model(e->kind, anchor, e->yaw, e->scale);
     }
+    lighting_set_sky(SKY_MODE_OFF);
 }

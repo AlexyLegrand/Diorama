@@ -43,8 +43,6 @@ void backdrop_assets_unload(void);
 
 bool backdrop_load(Backdrop *backdrop, const char *path);
 
-void backdrop_draw_dome(Vector3 center);
-
 void backdrop_draw(const Backdrop *backdrop, Vector3 center, Camera3D camera);
 
 #endif

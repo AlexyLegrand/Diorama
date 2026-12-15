@@ -14,6 +14,7 @@ typedef enum {
     BLOCK_PLATFORM,
     BLOCK_PROP,
     BLOCK_ICE,
+    BLOCK_TOGGLE, /* raised toggle block: solid and walkable (lowered ones are empty cells, see switches.c) */
     BLOCK_COUNT
 } BlockType;
 

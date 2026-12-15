@@ -1,0 +1,288 @@
+{
+  "schema_version": 1,
+  "level": "levels/world_2/level_1.txt",
+  "status": "SOLVED",
+  "error": null,
+  "plates": 0,
+  "toggles": 0,
+  "enemies": 0,
+  "petals": {
+    "total": 14,
+    "reachable": 14,
+    "unreachable": []
+  },
+  "size": [
+    7,
+    2,
+    7
+  ],
+  "start": [
+    3,
+    1,
+    6
+  ],
+  "limits": {
+    "max_states": 1000000,
+    "max_seconds": 0.0
+  },
+  "goal_exists": true,
+  "goal_reachable": true,
+  "goal": [
+    3,
+    1,
+    0
+  ],
+  "optimal_cost": 3,
+  "solution": [
+    {
+      "action": "WALK",
+      "direction": "EAST",
+      "from": [
+        3,
+        1,
+        6
+      ],
+      "to": [
+        4,
+        1,
+        6
+      ],
+      "lotus_gained": [],
+      "pressed": false
+    },
+    {
+      "action": "SLIDE",
+      "direction": "NORTH",
+      "from": [
+        4,
+        1,
+        6
+      ],
+      "to": [
+        4,
+        1,
+        0
+      ],
+      "lotus_gained": [],
+      "pressed": false
+    },
+    {
+      "action": "WALK",
+      "direction": "WEST",
+      "from": [
+        4,
+        1,
+        0
+      ],
+      "to": [
+        3,
+        1,
+        0
+      ],
+      "lotus_gained": [],
+      "pressed": false
+    }
+  ],
+  "search": {
+    "complete": true,
+    "limit": "none",
+    "states_visited": 23,
+    "states_expanded": 22,
+    "transitions_examined": 88,
+    "transitions_valid": 58,
+    "time_ms": 0.06
+  },
+  "lotus": [
+    {
+      "index": 0,
+      "pos": [
+        1,
+        1,
+        1
+      ],
+      "reachable": true,
+      "cost": 3,
+      "on_solution": false,
+      "win_cost": 5
+    },
+    {
+      "index": 1,
+      "pos": [
+        3,
+        1,
+        4
+      ],
+      "reachable": true,
+      "cost": 1,
+      "on_solution": false,
+      "win_cost": 5
+    },
+    {
+      "index": 2,
+      "pos": [
+        1,
+        1,
+        5
+      ],
+      "reachable": true,
+      "cost": 3,
+      "on_solution": false,
+      "win_cost": 5
+    }
+  ],
+  "collect_all": {
+    "status": "SOLVED",
+    "limit": "none",
+    "states_visited": 50,
+    "cost": 7,
+    "solution": [
+      {
+        "action": "SLIDE",
+        "direction": "NORTH",
+        "from": [
+          3,
+          1,
+          6
+        ],
+        "to": [
+          3,
+          1,
+          4
+        ],
+        "lotus_gained": [
+          1
+        ],
+        "pressed": false
+      },
+      {
+        "action": "SLIDE",
+        "direction": "EAST",
+        "from": [
+          3,
+          1,
+          4
+        ],
+        "to": [
+          6,
+          1,
+          4
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "SOUTH",
+        "from": [
+          6,
+          1,
+          4
+        ],
+        "to": [
+          6,
+          1,
+          5
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "SLIDE",
+        "direction": "WEST",
+        "from": [
+          6,
+          1,
+          5
+        ],
+        "to": [
+          1,
+          1,
+          5
+        ],
+        "lotus_gained": [
+          2
+        ],
+        "pressed": false
+      },
+      {
+        "action": "SLIDE",
+        "direction": "NORTH",
+        "from": [
+          1,
+          1,
+          5
+        ],
+        "to": [
+          1,
+          1,
+          0
+        ],
+        "lotus_gained": [
+          0
+        ],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "EAST",
+        "from": [
+          1,
+          1,
+          0
+        ],
+        "to": [
+          2,
+          1,
+          0
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "EAST",
+        "from": [
+          2,
+          1,
+          0
+        ],
+        "to": [
+          3,
+          1,
+          0
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      }
+    ]
+  },
+  "deadlocks": {
+    "dead_states": 0,
+    "dead_without_moves": 0,
+    "dead_entries": 0,
+    "one_way_states": 0,
+    "example": []
+  },
+  "entrances": [],
+  "portals": [],
+  "warnings": [],
+  "measures": {
+    "note": "measures of this level, not a difficulty score",
+    "optimal_cost": 3,
+    "actions_by_kind": {
+      "WALK": 2,
+      "SLIDE": 1
+    },
+    "mechanics_used": [
+      "SLIDE"
+    ],
+    "pushes_in_solution": 0,
+    "cranks_in_solution": 0,
+    "states_visited": 23,
+    "average_branching_factor": 2.636,
+    "dead_state_fraction": 0.0,
+    "lotus_reachable": 3,
+    "lotus_total": 3,
+    "lotus_on_optimal_solution": 0
+  }
+}

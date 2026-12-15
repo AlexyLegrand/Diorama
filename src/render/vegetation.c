@@ -14,6 +14,9 @@ static const char *VEGETATION_PATHS[VEG_COUNT] = {
     [VEG_MUSHROOMS]  = "assets/vegetation/mushrooms.glb",
     [VEG_IVY]        = "assets/vegetation/ivy_wall.glb",
     [VEG_VINE]       = "assets/vegetation/vine_hanging.glb",
+    [VEG_FENCE]      = "assets/props/fence.glb",
+    [VEG_SIGN]       = "assets/props/sign.glb",
+    [VEG_PILLAR]     = "assets/props/pillar.glb",
 };
 
 static const float SHADOW_RADIUS[VEG_COUNT] = {
@@ -24,6 +27,8 @@ static const float SHADOW_RADIUS[VEG_COUNT] = {
     [VEG_GRASS]      = 0.12f,
     [VEG_FLOWERS]    = 0.18f,
     [VEG_MUSHROOMS]  = 0.16f,
+    [VEG_SIGN]       = 0.25f,
+    [VEG_PILLAR]     = 0.32f,
 };
 static const float SHADOW_LIFT = 0.01f;
 static const float SHADOW_THICKNESS = 0.005f;
@@ -123,6 +128,53 @@ static void draw_wall_plant(const Level *level, Vegetation kind, GridPos p)
     }
 }
 
+/* Side order: south, east, north, west (matches the wall plants: yaw 0, 90, 180, 270). */
+static const struct { int dx; int dz; float angle; } SIDES[4] = {
+    { 0, 1, 0.0f }, { 1, 0, 90.0f }, { 0, -1, 180.0f }, { -1, 0, 270.0f },
+};
+static const float FENCE_OFFSET = 0.46f;
+
+static bool cell_solid(const Level *level, int x, int y, int z)
+{
+    if (x < 0 || x >= level->width || y < 0 || y >= level->height || z < 0 || z >= level->depth) {
+        return false;
+    }
+    return BLOCK_INFO[level->cells[y][x][z].type].solid;
+}
+
+/* A fence stands on each side with a real drop: nothing solid beside it and nothing below the neighbor. */
+static void draw_fence(const Level *level, GridPos p)
+{
+    for (int i = 0; i < 4; i++) {
+        int nx = p.x + SIDES[i].dx;
+        int nz = p.z + SIDES[i].dz;
+        bool inside = nx >= 0 && nx < level->width && nz >= 0 && nz < level->depth;
+        bool below_empty = !inside || p.y == 0 || level->cells[p.y - 1][nx][nz].type == BLOCK_EMPTY;
+
+        if (inside && cell_solid(level, nx, p.y, nz)) {
+            continue;
+        }
+        if (below_empty) {
+            Vector3 at = { p.x + SIDES[i].dx * FENCE_OFFSET, p.y - HALF_CELL, p.z + SIDES[i].dz * FENCE_OFFSET };
+            DrawModelEx(models[VEG_FENCE], at, (Vector3){ 0.0f, 1.0f, 0.0f }, SIDES[i].angle, (Vector3){ 1.0f, 1.0f, 1.0f }, WHITE);
+        }
+    }
+}
+
+/* The sign faces the first side whose neighbor is standable (floor below, nothing solid in the cell). */
+static float sign_angle(const Level *level, GridPos p)
+{
+    for (int i = 0; i < 4; i++) {
+        int nx = p.x + SIDES[i].dx;
+        int nz = p.z + SIDES[i].dz;
+        bool inside = nx >= 0 && nx < level->width && nz >= 0 && nz < level->depth;
+        if (inside && p.y > 0 && !cell_solid(level, nx, p.y, nz) && BLOCK_INFO[level->cells[p.y - 1][nx][nz].type].walkable_on) {
+            return SIDES[i].angle;
+        }
+    }
+    return 0.0f;
+}
+
 void vegetation_draw(const Level *level)
 {
     for (int i = 0; i < level->decor_count; i++) {
@@ -131,6 +183,11 @@ void vegetation_draw(const Level *level)
 
         if (is_wall_plant(decor.kind)) {
             draw_wall_plant(level, decor.kind, decor.pos);
+        } else if (decor.kind == VEG_FENCE) {
+            draw_fence(level, decor.pos);
+        } else if (decor.kind == VEG_SIGN) {
+            draw_shadow(decor.kind, decor.pos);
+            draw_at(decor.kind, decor.pos, sign_angle(level, decor.pos));
         } else {
             draw_shadow(decor.kind, decor.pos);
             draw_at(decor.kind, decor.pos, (float)(hash % 4) * QUARTER_TURN);

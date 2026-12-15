@@ -1,0 +1,6 @@
+# a comment
+1 petals
+2 nohit
+3 pushes 4
+4 cranks 2
+5 time 60

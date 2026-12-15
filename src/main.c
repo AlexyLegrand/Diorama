@@ -1,7 +1,9 @@
+#include <stdbool.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "raylib.h"
+#include "core/script.h"
 #include "core/settings.h"
 #include "game/game.h"
 
@@ -22,13 +24,63 @@ static void set_window_icon(void)
     }
 }
 
+typedef struct {
+    bool hidden;
+    int width, height;
+    const char *script;
+    const char *out_dir;
+    int level_world, level_index;
+    int map_world;
+    const char *fps_log;
+    const char *file;
+} Options;
+
+static Options parse_options(int argc, char **argv)
+{
+    Options o = {false, WINDOW_WIDTH, WINDOW_HEIGHT, NULL, "tools/out", 0, 0, 0, NULL, NULL};
+
+    for (int i = 1; i < argc; i++) {
+        bool more = i + 1 < argc;
+        if (strcmp(argv[i], "--hidden") == 0) {
+            o.hidden = true;
+        } else if (strcmp(argv[i], "--size") == 0 && more) {
+            if (sscanf(argv[++i], "%dx%d", &o.width, &o.height) != 2 || o.width < 1 || o.height < 1) {
+                o.width = WINDOW_WIDTH;
+                o.height = WINDOW_HEIGHT;
+            }
+        } else if (strcmp(argv[i], "--script") == 0 && more) {
+            o.script = argv[++i];
+        } else if (strcmp(argv[i], "--out") == 0 && more) {
+            o.out_dir = argv[++i];
+        } else if (strcmp(argv[i], "--level") == 0 && i + 2 < argc) {
+            o.level_world = atoi(argv[i + 1]);
+            o.level_index = atoi(argv[i + 2]);
+            i += 2;
+        } else if (strcmp(argv[i], "--map") == 0 && more) {
+            o.map_world = atoi(argv[++i]);
+        } else if (strcmp(argv[i], "--file") == 0 && more) {
+            o.file = argv[++i];
+        } else if (strcmp(argv[i], "--fps-log") == 0 && more) {
+            o.fps_log = argv[++i];
+        }
+    }
+    return o;
+}
+
 int main(int argc, char **argv)
 {
     static Game game;
+    Options opt = parse_options(argc, argv);
 
-    SetConfigFlags(FLAG_WINDOW_RESIZABLE | FLAG_VSYNC_HINT);
-    InitWindow(WINDOW_WIDTH, WINDOW_HEIGHT, "Diorama");
-    SetWindowMinSize(WINDOW_MIN_WIDTH, WINDOW_MIN_HEIGHT);
+    if (opt.script != NULL) {
+        settings_set_ephemeral(true);
+        if (!script_load(opt.script, opt.out_dir)) {
+            return 2;
+        }
+    }
+    SetConfigFlags(FLAG_WINDOW_RESIZABLE | (opt.hidden ? FLAG_WINDOW_HIDDEN : FLAG_VSYNC_HINT));
+    InitWindow(opt.width, opt.height, "Diorama");
+    SetWindowMinSize(opt.hidden ? 1 : WINDOW_MIN_WIDTH, opt.hidden ? 1 : WINDOW_MIN_HEIGHT);
     set_window_icon();
     SetTargetFPS(TARGET_FPS);
     SetExitKey(KEY_NULL);
@@ -39,21 +91,22 @@ int main(int argc, char **argv)
         CloseWindow();
         return 1;
     }
-    if (argc == 4 && strcmp(argv[1], "--level") == 0
-        && !game_start_level(&game, atoi(argv[2]) - 1, atoi(argv[3]) - 1)) {
-        TraceLog(LOG_WARNING, "MAIN: level %s-%s not found", argv[2], argv[3]);
+    if (opt.level_world > 0 && !game_start_level(&game, opt.level_world - 1, opt.level_index - 1)) {
+        TraceLog(LOG_WARNING, "MAIN: level %d-%d not found", opt.level_world, opt.level_index);
     }
-    if (argc == 3 && strcmp(argv[1], "--map") == 0 && !game_start_map(&game, atoi(argv[2]) - 1)) {
-        TraceLog(LOG_WARNING, "MAIN: map %s not found", argv[2]);
+    if (opt.file != NULL && !game_start_file(&game, opt.file)) {
+        TraceLog(LOG_WARNING, "MAIN: level file %s not loadable", opt.file);
+    }
+    if (opt.map_world > 0 && !game_start_map(&game, opt.map_world - 1)) {
+        TraceLog(LOG_WARNING, "MAIN: map %d not found", opt.map_world);
     }
     FILE *fps_log = NULL;
-    for (int i = 1; i + 1 < argc; i++) {
-        if (strcmp(argv[i], "--fps-log") == 0) {
-            fps_log = fopen(argv[i + 1], "a");
-        }
+    if (opt.fps_log != NULL) {
+        fps_log = fopen(opt.fps_log, "a");
     }
     double fps_next = GetTime() + 1.0;
-    while (!WindowShouldClose() && !game.quit) {
+    while (!WindowShouldClose() && !game.quit && !script_finished()) {
+        script_update();
         game_update(&game);
         game_draw(&game);
         if (fps_log && GetTime() >= fps_next) {

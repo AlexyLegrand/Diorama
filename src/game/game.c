@@ -10,6 +10,12 @@
 #include "render/block_render.h"
 #include "render/lighting.h"
 #include "render/vegetation.h"
+#include "render/island_base.h"
+#include "render/switch_render.h"
+#include "render/burr_render.h"
+#include "render/petal.h"
+#include "entities/burr.h"
+#include "world/switches.h"
 #include "render/title_logo.h"
 #include "render/rocket.h"
 #include "render/collectible.h"
@@ -18,6 +24,7 @@
 #include "render/postfx.h"
 #include "render/shadow.h"
 #include "render/dressing.h"
+#include "render/island_base.h"
 #include "core/sfx.h"
 #include "ui/ui.h"
 #include "ui/settings_menu.h"
@@ -36,12 +43,23 @@ static const float CAMERA_FOLLOW_WEIGHT = 0.35f;
 static const float VICTORY_FOLLOW_WEIGHT = 0.85f;
 static const float VICTORY_ZOOM = 0.65f;
 static const float VICTORY_HITSTOP = 0.08f;
+static const float BURR_HITSTOP = 0.08f;
+#define PETAL_CHAIN_WINDOW 0.6   /* seconds between pickups that keep the chime climbing */
+#define PETAL_CHAIN_MAX    12    /* semitones */
+static const float CHALLENGE_SFX_DELAY = 1.4f;
+static const float BURR_MAX_DT = 0.033f;
+#define BURR_POOF_PUFFS 6
 static const float FIRST_BIRD_DELAY = 6.0f;
 static const float SEED_HEARING_DISTANCE = 6.0f;
 static const float SEED_SHIMMER_VOLUME = 0.6f;
 static const int BIRD_DELAY_MIN = 8;
 static const int BIRD_DELAY_MAX = 18;
 static const float CAMERA_FOLLOW_SPEED = 3.0f;
+static const float CAMERA_CLOSE_DISTANCE = 8.0f;
+static const float CAMERA_CLOSE_LIFT = 0.35f;
+static const float CAMERA_CLOSE_FOLLOW_SPEED = 4.0f;
+static const float CAMERA_INTRO_HOLD = 1.2f;
+static const float OVERVIEW_BASE_SHARE = 0.4f; /* full base depth made the island too small */
 static const double ENTRANCE_SOUND_COOLDOWN = 0.5;
 static const float FADE_OUT_DURATION = 0.7f;
 static const float FADE_HOLD_DURATION = 0.4f;
@@ -76,24 +94,107 @@ static bool start_level(const char *path, Level *level, Player *player, OrbitCam
     return true;
 }
 
+static bool start_world_path(Game *g, const char *path, bool is_map);
+
+/* Sprout's logical cell for the switches and pickups (the rounded position while sliding). */
+static GridPos player_cell(const Game *g)
+{
+    bool sliding = g->player.moving && g->player.path.slide;
+
+    return (GridPos){ sliding ? (int)roundf(g->player.position.x) : g->player.x, g->player.y,
+                      sliding ? (int)roundf(g->player.position.z) : g->player.z };
+}
+
+static GridPos blocked_cells[LEVEL_MAX_ENEMIES * 2];
+static int blocked_count;
+
+/* Burr cells refuse pushed crates and turning platforms; cleared again at the end of the frame. */
+static void set_burr_blocks(Game *g, bool on)
+{
+    for (int i = 0; i < blocked_count; i++) {
+        GridPos c = blocked_cells[i];
+        g->level.crate_blocked[c.y][c.x][c.z] = false;
+    }
+    blocked_count = on ? burrs_cells(blocked_cells, LEVEL_MAX_ENEMIES * 2) : 0;
+    for (int i = 0; i < blocked_count; i++) {
+        GridPos c = blocked_cells[i];
+        g->level.crate_blocked[c.y][c.x][c.z] = true;
+    }
+}
+
+static void init_switches(Game *g)
+{
+    GridPos cell = player_cell(g);
+    GridPos burr_cells[LEVEL_MAX_ENEMIES * 2];
+
+    blocked_count = 0;
+    burrs_reset(&g->level);
+    g->hits = 0;
+    g->cranks = 0;
+    g->level_time = 0.0f;
+    g->petals_taken = 0u;
+    g->petals_run = 0;
+    g->petal_chain = 0;
+    g->petal_chain_at = -1000.0;
+    g->petal_hud_at = -1000.0;
+    g->challenge_result = 0;
+    g->challenge_sfx_due = false;
+    switches_apply(&g->level, cell, burr_cells, burrs_cells(burr_cells, LEVEL_MAX_ENEMIES * 2));
+    g->plates_pressed = switches_pressed(&g->level, cell);
+    switch_render_reset(&g->level);
+}
+
+static void update_switches(Game *g)
+{
+    GridPos cell = player_cell(g);
+    GridPos burr_cells[LEVEL_MAX_ENEMIES * 2 + PATH_MAX_POINTS];
+    bool pressed = switches_pressed(&g->level, cell);
+    int occupied = burrs_cells(burr_cells, LEVEL_MAX_ENEMIES * 2);
+
+    if (g->player.moving && g->player.path_controlled) {
+        /* Sprout hangs on a ladder or stairs: the cells of the whole move stay taken, like the solver's atomic move. */
+        for (int i = 0; i < g->player.path.count; i++) {
+            Vector3 p = g->player.path.points[i].position;
+            burr_cells[occupied++] = (GridPos){ (int)floorf(p.x + 0.5f), (int)floorf(p.y + 0.5f), (int)floorf(p.z + 0.5f) };
+        }
+    }
+    if (switches_apply(&g->level, cell, burr_cells, occupied)) {
+        sfx_play(SFX_BLOCK_MOVE);
+    }
+    if (pressed != g->plates_pressed) {
+        sfx_play(pressed ? SFX_PLATE_DOWN : SFX_PLATE_UP);
+    }
+    g->plates_pressed = pressed;
+    if (switch_render_update(&g->level, cell, GetFrameTime())) {
+        camera_shake();
+    }
+}
+
 static bool start_world_level(Game *g, int level)
 {
     char path[WORLD_PATH_MAX];
 
     world_level_path(&g->worlds[g->world], level, path, sizeof(path));
+    return start_world_path(g, path, level == WORLD_MAP);
+}
+
+static bool start_world_path(Game *g, const char *path, bool is_map)
+{
+    (void)is_map;
     if (!start_level(path, &g->level, &g->player, &g->orbit, &g->crank)) {
         return false;
     }
     g->level_collected = 0u;
-    if (level != WORLD_MAP) {
-        Vector3 min;
-        Vector3 max;
+    Vector3 min;
+    Vector3 max;
 
-        level_bounds(&g->level, &min, &max);
-        orbit_camera_fit_bounds(&g->orbit, min, max);
-    }
+    level_bounds(&g->level, &min, &max);
+    min.y -= ISLAND_BASE_DEPTH * OVERVIEW_BASE_SHARE; /* the overview frames part of the island base */
+    orbit_camera_fit_bounds(&g->orbit, min, max);
     g->camera_distance = g->orbit.distance;
+    g->camera_intro = CAMERA_INTRO_HOLD;
     g->lives = LIVES_START;
+    init_switches(g);
     return true;
 }
 
@@ -218,39 +319,172 @@ static void collect_under_player(Game *g)
         g->level_collected |= 1u << i;
         g->collect_times[i] = GetTime();
         sfx_play(SFX_COLLECTIBLE);
-        ui_portrait_cheer();
+        ui_portrait_play(PORTRAIT_HAPPY);
         if (!progress_has_collectible(&g->progress, g->world, g->level_index, i)) {
             progress_collect(&g->progress, g->world, g->level_index, i);
             progress_save(&g->progress);
         }
     }
+    for (int i = 0; i < g->level.petal_count; i++) {
+        GridPos c = g->level.petals[i];
+        if (c.x != px || c.y != g->player.y || c.z != pz || (g->petals_taken >> i) & 1u) {
+            continue;
+        }
+        double now = GetTime();
+        g->petals_taken |= (uint64_t)1 << i;
+        g->petals_run++;
+        g->petal_times[i] = now;
+        g->petal_hud_at = now;
+        g->petal_chain = now - g->petal_chain_at < PETAL_CHAIN_WINDOW ? (g->petal_chain < PETAL_CHAIN_MAX ? g->petal_chain + 1 : PETAL_CHAIN_MAX) : 0;
+        g->petal_chain_at = now;
+        sfx_play_pitch(SFX_PETAL, powf(2.0f, (float)g->petal_chain / 12.0f));
+    }
+}
+
+/* Close view: follow Sprout at CAMERA_CLOSE_DISTANCE (never farther than the overview). Overview: whole diorama. */
+static void apply_camera_view(Game *g)
+{
+    float close = fminf(CAMERA_CLOSE_DISTANCE, g->camera_distance);
+
+    orbit_camera_set_goal(&g->orbit, g->camera_close ? close : g->camera_distance);
+}
+
+static bool movement_key_down(void)
+{
+    return IsKeyDown(settings_key(ACTION_UP)) || IsKeyDown(settings_key(ACTION_DOWN))
+           || IsKeyDown(settings_key(ACTION_LEFT)) || IsKeyDown(settings_key(ACTION_RIGHT));
 }
 
 static void follow_player(Game *g)
 {
     bool won = g->state == STATE_WON;
+    bool intro = g->camera_intro > 0.0f && !won;
     Vector3 center = level_center(&g->level);
+    Vector3 close_target = Vector3Add(g->player.position, (Vector3){ 0.0f, CAMERA_CLOSE_LIFT, 0.0f });
     Vector3 wanted = Vector3Lerp(center, g->player.position, won ? VICTORY_FOLLOW_WEIGHT : CAMERA_FOLLOW_WEIGHT);
-    float t = 1.0f - expf(-CAMERA_FOLLOW_SPEED * GetFrameTime());
+    float speed = CAMERA_FOLLOW_SPEED;
+
+    if (intro) {
+        g->camera_intro -= GetFrameTime();
+        if (movement_key_down()) {
+            g->camera_intro = 0.0f;
+        }
+        wanted = center;
+        if (g->camera_intro <= 0.0f) {
+            apply_camera_view(g);
+        }
+    } else if (g->camera_close && !won) {
+        wanted = close_target;
+        speed = CAMERA_CLOSE_FOLLOW_SPEED;
+    }
+    float t = 1.0f - expf(-speed * GetFrameTime());
 
     g->orbit.target = Vector3Lerp(g->orbit.target, wanted, t);
     if (won) {
-        g->orbit.distance = Lerp(g->orbit.distance, g->camera_distance * VICTORY_ZOOM, t);
+        g->orbit.distance = Lerp(g->orbit.distance, fmaxf(CAMERA_DISTANCE_MIN, g->orbit.distance_goal * VICTORY_ZOOM), t);
     }
+}
+
+static void toggle_camera_view(Game *g)
+{
+    g->camera_close = !g->camera_close;
+    g->camera_intro = 0.0f;
+    apply_camera_view(g);
+    sfx_play(SFX_UI_MOVE);
+}
+
+static void hurt_player(Game *g)
+{
+    int count;
+    const Burr *list = burrs_list(&count);
+    Vector2 away = { 0.0f, 1.0f };
+
+    for (int i = 0; i < count; i++) {
+        Vector3 p = burr_position(&list[i]);
+        float dx = g->player.position.x - p.x;
+        float dz = g->player.position.z - p.z;
+        if (list[i].alive && fabsf(dx) + fabsf(dz) < BURR_HIT_RADIUS * 1.5f) {
+            away = fabsf(dx) > fabsf(dz) ? (Vector2){ dx < 0.0f ? -1.0f : 1.0f, 0.0f } : (Vector2){ 0.0f, dz < 0.0f ? -1.0f : 1.0f };
+        }
+    }
+    player_hurt(&g->player, away);
+    burrs_turn_from(g->player.position);
+    g->hitstop = BURR_HITSTOP;
+    g->hits++;
+    camera_shake();
+    sfx_play(SFX_HURT);
+    ui_portrait_play(PORTRAIT_HURT);
+    game_lose_life(g);
+}
+
+static void update_burrs(Game *g)
+{
+    int events = burrs_update(&g->level, fminf(GetFrameTime(), BURR_MAX_DT), g->player.crate_moving);
+    int count;
+    const Burr *list = burrs_list(&count);
+
+    if (events & BURR_EVENT_TURN) {
+        sfx_play(SFX_BURR_TURN);
+    }
+    if (events & BURR_EVENT_POOF) {
+        sfx_play(SFX_BURR_POOF);
+        for (int i = 0; i < count; i++) {
+            if (!list[i].alive && list[i].poof == 0.0f) {
+                dust_spawn((Vector3){ (float)list[i].cell.x, (float)list[i].cell.y - 0.5f, (float)list[i].cell.z }, BURR_POOF_PUFFS);
+            }
+        }
+    }
+    if (g->state == STATE_PLAYING && !player_invulnerable(&g->player) && burrs_hit(g->player.position)) {
+        hurt_player(g);
+    }
+}
+
+/* Victory bookkeeping: best petal count and the bonus challenge (saved on every clear). */
+static void finish_level(Game *g)
+{
+    Challenge challenge = g->challenges[g->level_index];
+    RunStats run = { g->petals_run, g->level.petal_count, g->hits, g->player.pushes, g->cranks, g->level_time };
+
+    g->first_clear = !g->progress.completed[g->world][g->level_index];
+    progress_set_petals(&g->progress, g->world, g->level_index, g->petals_run);
+    if (challenge.type != CHALLENGE_NONE) {
+        g->challenge_result = challenge_met(challenge, &run) ? 1 : 2;
+        if (g->challenge_result == 1) {
+            progress_complete_challenge(&g->progress, g->world, g->level_index);
+            g->challenge_sfx_due = true;
+        }
+    }
+    progress_save(&g->progress);
 }
 
 static void update_world(Game *g)
 {
+    if (g->state != STATE_WON && !g->launching && IsKeyPressed(settings_key(ACTION_CAMERA_VIEW))) {
+        toggle_camera_view(g);
+    }
     if (g->state != STATE_WON) {
         orbit_camera_update(&g->orbit);
     }
     float camera_yaw = orbit_camera_snapped_yaw(&g->orbit);
+    if (g->state == STATE_PLAYING && g->camera_intro <= 0.0f) {
+        g->level_time += GetFrameTime();
+    }
+    set_burr_blocks(g, false);
+    if (g->state != STATE_WON) {
+        update_burrs(g);
+    }
+    set_burr_blocks(g, true);
     player_update(&g->player, &g->level, camera_yaw, !g->crank.active);
+    update_switches(g);
+    if (g->player.fidget_began) {
+        ui_portrait_play(PORTRAIT_WAVE);
+    }
     follow_player(g);
     dust_update(GetFrameTime());
     if (g->player.crank_requested) {
         GridPos player_cell = { g->player.x, g->player.y, g->player.z };
         if (crank_start(&g->crank, &g->level, player_cell)) {
+            g->cranks++;
             sfx_play(SFX_CRANK);
             sfx_play(SFX_CRANK_TURN);
         } else {
@@ -265,6 +499,7 @@ static void update_world(Game *g)
     }
     player_set_crank(&g->player, g->crank.active, g->crank.progress);
     if (g->state == STATE_PLAYING && player_on_reward(&g->player, &g->level)) {
+        finish_level(g);
         g->state = STATE_WON;
         g->win_time = GetTime();
         g->hitstop = VICTORY_HITSTOP;
@@ -272,12 +507,17 @@ static void update_world(Game *g)
         block_render_reward_collect();
         sfx_play(SFX_VICTORY);
         sfx_play(SFX_SEED_COLLECT);
-        ui_portrait_cheer();
+        ui_portrait_play(PORTRAIT_HAPPY);
     }
     collect_under_player(g);
+    if (g->challenge_sfx_due && g->state == STATE_WON && GetTime() - g->win_time > CHALLENGE_SFX_DELAY) {
+        g->challenge_sfx_due = false;
+        sfx_play(SFX_CHALLENGE);
+    }
     if (g->state == STATE_WON && block_render_reward_collected()) {
         g->level.cells[g->player.y][g->player.x][g->player.z].type = BLOCK_EMPTY;
     }
+    set_burr_blocks(g, false);
 }
 
 static void unload_assets(void)
@@ -287,10 +527,14 @@ static void unload_assets(void)
     ui_unload_hud();
     rocket_unload();
     collectible_unload();
+    petal_unload();
     postfx_unload();
     snow_unload();
     shadow_unload();
     dressing_unload();
+    island_base_unload();
+    switch_render_unload();
+    burr_render_unload();
     sfx_unload();
     backdrop_assets_unload();
     vegetation_unload();
@@ -328,7 +572,9 @@ static void reload_world_assets(Game *g, const char *dir)
     vegetation_unload();
     dressing_unload();
     block_render_unload();
+    switch_render_unload();
     block_render_load(dir);
+    switch_render_load(dir);
     dressing_load(dir);
     vegetation_load(dir);
     backdrop_assets_load(dir);
@@ -347,6 +593,7 @@ bool load_world(Game *g, int index)
         return false;
     }
     g->level_count = g->level.entrance_count;
+    challenges_load(&g->worlds[index], g->challenges);
     place_rockets(g);
     collectible_set_hue(game_world_hue(g));
     ui_set_collectible_hue(game_world_hue(g));
@@ -371,13 +618,17 @@ static void sway_title_camera(Game *g)
 
 bool game_init(Game *g)
 {
+    g->camera_close = true;
     lighting_load();
     block_render_load(NULL);
+    switch_render_load(NULL);
+    burr_render_load();
     title_logo_load();
     ui_load_font();
     ui_load_hud();
     rocket_load();
     collectible_load();
+    petal_load();
     postfx_load();
     snow_load();
     shadow_load();
@@ -406,6 +657,7 @@ bool game_init(Game *g)
     g->title_player = player_load(t->start_x, t->start_y, t->start_z, DIR_SOUTH);
     g->title_orbit = orbit_camera_init(level_center(t));
     g->title_orbit.distance = TITLE_CAMERA_DISTANCE;
+    g->title_orbit.distance_goal = TITLE_CAMERA_DISTANCE;
     g->title_orbit.pitch = TITLE_PITCH;
     g->title_orbit.target.y += TITLE_TARGET_RAISE;
     sway_title_camera(g);
@@ -469,6 +721,17 @@ static void apply_world_change(Game *g)
     ui_title_card_start(world_name(&g->worlds[g->world]), 0);
 }
 
+/* Level title card; the challenge line appears once the level was cleared (Toad style). */
+static void show_level_card(Game *g, int level)
+{
+    Challenge goal = g->challenges[level];
+
+    ui_title_card_start(world_name(&g->worlds[g->world]), level + 1);
+    if (goal.type != CHALLENGE_NONE && g->progress.completed[g->world][level]) {
+        ui_title_card_set_challenge(challenge_text(goal));
+    }
+}
+
 static void apply_transition(Game *g)
 {
     if (g->next_world != g->world) {
@@ -476,7 +739,7 @@ static void apply_transition(Game *g)
     } else if (g->next_state == STATE_PLAYING) {
         if (start_world_level(g, g->next_level)) {
             g->level_index = g->next_level;
-            ui_title_card_start(world_name(&g->worlds[g->world]), g->level_index + 1);
+            show_level_card(g, g->level_index);
             g->state = STATE_PLAYING;
         }
     } else if (g->next_state == STATE_MAP && g->state != STATE_TITLE) {
@@ -626,6 +889,7 @@ static void update_editor(Game *g)
         return;
     }
     player_place(&g->player, g->level.start_x, g->level.start_y, g->level.start_z);
+    init_switches(g);
     g->level_collected = 0u;
     g->lives = LIVES_START;
     if (g->editor_return == STATE_MAP) {
@@ -664,6 +928,8 @@ static void update_level(Game *g, bool back, bool confirm)
 void restart_level(Game *g)
 {
     if (start_world_level(g, g->level_index)) {
+        g->camera_intro = 0.0f; /* no intro replay on restart */
+        apply_camera_view(g);
         g->state = STATE_PLAYING;
         sfx_play(SFX_UI_RESTART);
     }
@@ -853,6 +1119,17 @@ bool game_start_map(Game *g, int world)
     return true;
 }
 
+bool game_start_file(Game *g, const char *path)
+{
+    if (g->world_count < 1 || !load_world(g, 0) || !start_world_path(g, path, false)) {
+        return false;
+    }
+    g->level_index = 0;
+    ui_title_card_start(world_name(&g->worlds[g->world]), 1);
+    g->state = STATE_PLAYING;
+    return true;
+}
+
 bool game_start_level(Game *g, int world, int level)
 {
     if (world < 0 || world >= g->world_count || !load_world(g, world) || level < 0 || level >= g->level_count) {
@@ -862,7 +1139,7 @@ bool game_start_level(Game *g, int world, int level)
         return false;
     }
     g->level_index = level;
-    ui_title_card_start(world_name(&g->worlds[g->world]), level + 1);
+    show_level_card(g, level);
     g->state = STATE_PLAYING;
     return true;
 }

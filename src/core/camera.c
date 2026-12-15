@@ -12,7 +12,7 @@
 #define SHAKE_AMPLITUDE  0.04f
 #define SHAKE_FREQUENCY  90.0f
 #define ZOOM_SPEED       1.0f
-#define DISTANCE_MIN     4.0f
+#define DISTANCE_MIN     CAMERA_DISTANCE_MIN
 #define DISTANCE_MAX     30.0f
 #define DISTANCE_DEFAULT 12.0f
 #define FOV_DEGREES      45.0f
@@ -35,6 +35,8 @@ OrbitCamera orbit_camera_init(Vector3 target)
     oc.yaw = oc.yaw_step * YAW_STEP_ANGLE;
     oc.pitch = PITCH_ANGLES[oc.pitch_step];
     oc.distance = DISTANCE_DEFAULT;
+    oc.distance_goal = DISTANCE_DEFAULT;
+    oc.distance_velocity = 0.0f;
     oc.yaw_velocity = 0.0f;
     oc.pitch_velocity = 0.0f;
     return oc;
@@ -71,15 +73,20 @@ void orbit_camera_update(OrbitCamera *oc)
     }
 
     float wheel = GetMouseWheelMove();
-    float new_distance = oc->distance - wheel * ZOOM_SPEED;
-    oc->distance = Clamp(new_distance, DISTANCE_MIN, DISTANCE_MAX);
+    orbit_camera_set_goal(oc, oc->distance_goal - wheel * ZOOM_SPEED);
 
     float target_yaw = oc->yaw_step * YAW_STEP_ANGLE;
     float target_pitch = PITCH_ANGLES[oc->pitch_step];
     float dt = fminf(GetFrameTime(), SPRING_MAX_DT);
     spring_step(&oc->yaw, &oc->yaw_velocity, target_yaw, dt);
     spring_step(&oc->pitch, &oc->pitch_velocity, target_pitch, dt);
+    spring_step(&oc->distance, &oc->distance_velocity, oc->distance_goal, dt);
     shake_left = fmaxf(0.0f, shake_left - dt);
+}
+
+void orbit_camera_set_goal(OrbitCamera *oc, float distance)
+{
+    oc->distance_goal = Clamp(distance, DISTANCE_MIN, DISTANCE_MAX);
 }
 
 void orbit_camera_fit(OrbitCamera *oc, Vector3 size)
@@ -88,6 +95,8 @@ void orbit_camera_fit(OrbitCamera *oc, Vector3 size)
     float fit = radius / sinf(FOV_DEGREES * DEG2RAD / 2.0f);
 
     oc->distance = Clamp(fit, DISTANCE_DEFAULT, DISTANCE_MAX);
+    oc->distance_goal = oc->distance;
+    oc->distance_velocity = 0.0f;
 }
 
 /* The farthest occupied corner from the target sets the sphere to frame, so no yaw or pitch clips the island. */
@@ -99,6 +108,8 @@ void orbit_camera_fit_bounds(OrbitCamera *oc, Vector3 min, Vector3 max)
     float radius = sqrtf(dx * dx + dy * dy + dz * dz);
 
     oc->distance = Clamp(radius * FRAME_SPHERE_TIGHTEN / (FRAME_FILL * tanf(FOV_DEGREES * DEG2RAD / 2.0f)), DISTANCE_MIN, DISTANCE_MAX);
+    oc->distance_goal = oc->distance;
+    oc->distance_velocity = 0.0f;
 }
 
 float orbit_camera_snapped_yaw(const OrbitCamera *oc)

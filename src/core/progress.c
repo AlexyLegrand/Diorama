@@ -1,9 +1,12 @@
+#include <stddef.h>
 #include <string.h>
 #include "raylib.h"
+#include "core/settings.h"
 #include "core/progress.h"
 
 static const char *PROGRESS_PATH = "progress.dat";
-static const int PROGRESS_VERSION = 3;
+static const int PROGRESS_VERSION = 4;
+static const int PROGRESS_VERSION_NO_CHALLENGES = 3;
 static const int PROGRESS_VERSION_NO_COUNTERS = 1;
 static const int PROGRESS_VERSION_NO_COLLECTED = 2;
 
@@ -55,19 +58,19 @@ static int count_completed(const Progress *progress)
     return count;
 }
 
-void progress_load(Progress *progress)
+void progress_from_data(Progress *progress, const unsigned char *data, int size)
 {
-    int size = 0;
-    unsigned char *data = FileExists(PROGRESS_PATH) ? LoadFileData(PROGRESS_PATH, &size) : NULL;
-
     progress_reset(progress);
     bool no_counters = data != NULL && size == (int)sizeof(ProgressNoCounters)
         && ((const ProgressNoCounters *)data)->version == PROGRESS_VERSION_NO_COUNTERS;
     bool no_collected = data != NULL && size == (int)sizeof(ProgressNoCollected)
         && ((const ProgressNoCollected *)data)->version == PROGRESS_VERSION_NO_COLLECTED;
-    if (no_counters || no_collected) {
+    size_t v3_size = offsetof(Progress, challenge); /* version 4 only appended fields */
+    bool no_challenges = data != NULL && size == (int)v3_size
+        && ((const ProgressNoCounters *)data)->version == PROGRESS_VERSION_NO_CHALLENGES;
+    if (no_counters || no_collected || no_challenges) {
         Progress migrated = *progress;
-        memcpy(&migrated, data, no_counters ? sizeof(ProgressNoCounters) : sizeof(ProgressNoCollected));
+        memcpy(&migrated, data, no_counters ? sizeof(ProgressNoCounters) : (no_collected ? sizeof(ProgressNoCollected) : v3_size));
         migrated.version = PROGRESS_VERSION;
         if (no_counters) {
             migrated.seeds = count_completed(&migrated);
@@ -80,11 +83,22 @@ void progress_load(Progress *progress)
     } else if (data != NULL) {
         TraceLog(LOG_WARNING, "PROGRESS: %s is invalid, starting a new game", PROGRESS_PATH);
     }
+}
+
+void progress_load(Progress *progress)
+{
+    int size = 0;
+    unsigned char *data = !settings_is_ephemeral() && FileExists(PROGRESS_PATH) ? LoadFileData(PROGRESS_PATH, &size) : NULL;
+
+    progress_from_data(progress, data, size);
     UnloadFileData(data);
 }
 
 void progress_save(const Progress *progress)
 {
+    if (settings_is_ephemeral()) {
+        return;
+    }
     if (!SaveFileData(PROGRESS_PATH, (void *)progress, sizeof(Progress))) {
         TraceLog(LOG_WARNING, "PROGRESS: could not save %s", PROGRESS_PATH);
     }
@@ -121,4 +135,20 @@ void progress_collect(Progress *progress, int world, int level, int index)
         progress->collected[world][level] |= 1u << index;
         progress->collectibles++;
     }
+}
+
+void progress_set_petals(Progress *progress, int world, int level, int count)
+{
+    int capped = count > 255 ? 255 : count;
+    int best = progress->petal_best[world][level];
+
+    if (capped > best) {
+        progress->petal_best[world][level] = (unsigned char)capped;
+        progress->petals += capped - best;
+    }
+}
+
+void progress_complete_challenge(Progress *progress, int world, int level)
+{
+    progress->challenge[world][level] = true;
 }

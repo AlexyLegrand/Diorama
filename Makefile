@@ -8,11 +8,14 @@ SRC     = $(SRC_DIR)/main.c \
           $(SRC_DIR)/core/camera.c \
           $(SRC_DIR)/core/asset_path.c \
           $(SRC_DIR)/core/settings.c \
+          $(SRC_DIR)/core/script.c \
           $(SRC_DIR)/world/blocktype.c \
           $(SRC_DIR)/world/level.c \
           $(SRC_DIR)/world/movement.c \
-          $(SRC_DIR)/world/platform.c \
+          $(SRC_DIR)/world/platform.c $(SRC_DIR)/world/switches.c $(SRC_DIR)/world/patrol.c $(SRC_DIR)/entities/burr.c \
           $(SRC_DIR)/render/block_render.c \
+          $(SRC_DIR)/render/island_base.c \
+          $(SRC_DIR)/render/switch_render.c $(SRC_DIR)/render/burr_render.c $(SRC_DIR)/render/petal.c \
           $(SRC_DIR)/render/lighting.c \
           $(SRC_DIR)/render/vegetation.c \
           $(SRC_DIR)/render/sky.c \
@@ -65,14 +68,27 @@ $(OBJ_DIR)/%.o: $(SRC_DIR)/%.c
 	@mkdir -p $(dir $@)
 	$(CC) $(CFLAGS) -c $< -o $@
 
-TEST_SRC = tests/test_movement.c $(SRC_DIR)/game/world.c $(SRC_DIR)/core/progress.c $(SRC_DIR)/core/i18n.c $(SRC_DIR)/core/settings.c $(SRC_DIR)/world/level.c $(SRC_DIR)/world/movement.c $(SRC_DIR)/world/platform.c \
-           $(SRC_DIR)/world/blocktype.c $(SRC_DIR)/render/block_render.c $(SRC_DIR)/render/lighting.c $(SRC_DIR)/core/asset_path.c
+TEST_SRC = tests/test_movement.c $(SRC_DIR)/world/solver.c $(SRC_DIR)/game/world.c $(SRC_DIR)/core/progress.c $(SRC_DIR)/core/i18n.c $(SRC_DIR)/core/settings.c $(SRC_DIR)/world/level.c $(SRC_DIR)/world/movement.c $(SRC_DIR)/world/platform.c $(SRC_DIR)/world/switches.c $(SRC_DIR)/world/patrol.c $(SRC_DIR)/entities/burr.c \
+           $(SRC_DIR)/world/blocktype.c $(SRC_DIR)/render/block_render.c $(SRC_DIR)/render/switch_render.c $(SRC_DIR)/render/lighting.c $(SRC_DIR)/core/asset_path.c
 
-test:
+SOLVER_SRC = $(SRC_DIR)/world/solver.c $(SRC_DIR)/world/level.c $(SRC_DIR)/world/movement.c $(SRC_DIR)/world/platform.c $(SRC_DIR)/world/switches.c \
+             $(SRC_DIR)/world/blocktype.c $(SRC_DIR)/render/block_render.c $(SRC_DIR)/render/switch_render.c $(SRC_DIR)/render/lighting.c $(SRC_DIR)/core/asset_path.c
+SOLVER_BIN = tools/level_solver/diorama_solve$(EXE)
+
+solver: $(SOLVER_BIN)
+
+$(SOLVER_BIN): tools/level_solver/diorama_solve.c $(SOLVER_SRC) $(SRC_DIR)/world/solver.h
+	$(CC) -Wall -Wextra -std=c99 -O2 -g -I$(SRC_DIR) $(INCS) tools/level_solver/diorama_solve.c $(SOLVER_SRC) -o $@ $(LDFLAGS)
+
+test: $(SOLVER_BIN)
 	$(CC) -Wall -Wextra -std=c99 -g -I$(SRC_DIR) $(INCS) $(TEST_SRC) -o test_movement$(EXE) $(LDFLAGS)
 	./test_movement$(EXE)
 	rm -f test_movement$(EXE)
+	$(CC) -Wall -Wextra -std=c99 -g -I$(SRC_DIR) $(INCS) tests/test_solver.c $(SOLVER_SRC) $(SRC_DIR)/game/world.c $(SRC_DIR)/core/i18n.c $(SRC_DIR)/core/settings.c -o test_solver$(EXE) $(LDFLAGS)
+	./test_solver$(EXE)
+	rm -f test_solver$(EXE)
 	python3 tests/check_glb_origin.py
+	python3 -I tests/test_solve_cli.py
 
 run: $(BIN)
 	./$(BIN)
@@ -87,4 +103,4 @@ re: fclean all
 
 -include $(DEP)
 
-.PHONY: all run test clean fclean re
+.PHONY: all run test solver clean fclean re

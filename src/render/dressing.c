@@ -8,6 +8,7 @@ static const char *TUFT_PATH = "assets/vegetation/grass_tuft.glb";
 static const char *ICICLES_PATH = "assets/vegetation/icicles.glb"; /* only exists in snowy worlds */
 static const float ICICLE_CHANCE = 0.65f;
 static const float ICICLE_EDGE = 0.36f;
+static const float BASE_ICICLE_DROP = 2.5f; /* island_base BASE_DEPTH: y = 0 icicles hang from the base bottom */
 static const float FLOOR_OFFSET = 0.5f;
 static const float TUFT_CHANCE = 0.3f;
 static const float TUFT_SCALE = 0.75f;
@@ -143,7 +144,11 @@ static void draw_tuft(const Level *level, int x, int y, int z)
 /* Icicles hang under the edges of ground blocks that have nothing below them (the model hangs below its origin). */
 static void draw_icicles(const Level *level, int x, int y, int z)
 {
-    if (!open_air(level, x, y - 1, z)) {
+    float drop = 0.0f;
+
+    if (y == 0) {
+        drop = BASE_ICICLE_DROP; /* the base fills the open air below the y = 0 row */
+    } else if (!open_air(level, x, y - 1, z)) {
         return;
     }
     for (int side = 0; side < 4; side++) {
@@ -151,7 +156,7 @@ static void draw_icicles(const Level *level, int x, int y, int z)
         if (!open_air(level, x + SIDE_DX[side], y, z + SIDE_DZ[side]) || hash_unit(h) > ICICLE_CHANCE) {
             continue;
         }
-        Vector3 at = { x + SIDE_DX[side] * ICICLE_EDGE, y - FLOOR_OFFSET, z + SIDE_DZ[side] * ICICLE_EDGE };
+        Vector3 at = { x + SIDE_DX[side] * ICICLE_EDGE, y - FLOOR_OFFSET - drop, z + SIDE_DZ[side] * ICICLE_EDGE };
         DrawModelEx(icicles, at, (Vector3){ 0.0f, 1.0f, 0.0f }, hash_unit(h >> 5) * 360.0f, (Vector3){ 1.0f, 1.0f, 1.0f }, WHITE);
     }
 }
@@ -168,6 +173,9 @@ void dressing_draw(const Level *level)
                     draw_icicles(level, x, y, z);
                 }
                 if (level->cells[y][x][z].type != BLOCK_GROUND || !open_air(level, x, y + 1, z)) {
+                    continue;
+                }
+                if (level->material[y][x][z] != 0) {
                     continue;
                 }
                 draw_fringes(level, x, y, z);

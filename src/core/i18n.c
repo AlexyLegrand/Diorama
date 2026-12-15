@@ -38,6 +38,7 @@ static const char *TEXTS[TXT_COUNT][LANG_COUNT] = {
     [TXT_ACTION_LEFT]        = { "Gauche", "Left" },
     [TXT_ACTION_RIGHT]       = { "Droite", "Right" },
     [TXT_ACTION_RESTART]     = { "Recommencer", "Restart" },
+    [TXT_ACTION_VIEW]        = { "Changer de vue", "Toggle view" },
     [TXT_KEY_SPACE]          = { "Espace", "Space" },
     [TXT_KEY_ENTER]          = { "Entrée", "Enter" },
     [TXT_KEY_TAB]            = { "Tab", "Tab" },
@@ -59,6 +60,7 @@ static const char *TEXTS[TXT_COUNT][LANG_COUNT] = {
     [TXT_HINT_CAMERA]        = { "caméra", "camera" },
     [TXT_HINT_PAUSE]         = { "pause", "pause" },
     [TXT_HINT_RESTART]       = { "recommencer", "restart" },
+    [TXT_HINT_VIEW]          = { "vue", "view" },
     [TXT_KEY_ARROWS]         = { "Flèches", "Arrows" },
     [TXT_KEY_ESC]            = { "Échap", "Esc" },
     [TXT_KEY_UP_DOWN]        = { "Haut/Bas", "Up/Down" },
@@ -81,6 +83,16 @@ static const char *TEXTS[TXT_COUNT][LANG_COUNT] = {
     [TXT_PORTAL_LOCKED]      = { "Monde suivant verrouillé  -  terminez tous les niveaux",
                                  "Next world locked  -  finish every level" },
     [TXT_PORTAL_NEXT]        = { "Monde %s  -  Entrée : décoller", "%s  -  Enter: take off" },
+    [TXT_CHALLENGE_PETALS]   = { "Ramasse tous les pétales", "Collect every petal" },
+    [TXT_CHALLENGE_NOHIT]    = { "Termine sans perdre de vie", "Clear without losing a life" },
+    [TXT_CHALLENGE_PUSHES]   = { "Termine en %d poussées au plus", "Clear with %d pushes or fewer" },
+    [TXT_CHALLENGE_CRANKS]   = { "Termine en tournant la manivelle %d fois au plus", "Clear with %d crank turns or fewer" },
+    [TXT_CHALLENGE_TIME]     = { "Termine en moins de %d s", "Clear in under %d s" },
+    [TXT_CHALLENGE_LABEL]    = { "Défi : %s", "Challenge: %s" },
+    [TXT_CHALLENGE_DONE]     = { "Défi réussi !", "Challenge cleared!" },
+    [TXT_CHALLENGE_FAILED]   = { "Pas cette fois", "Not this time" },
+    [TXT_CHALLENGE_NEW]      = { "Nouveau défi : %s", "New challenge: %s" },
+    [TXT_PAUSE_PETALS]       = { "Pétales %d / %d", "Petals %d / %d" },
 };
 
 const char *tr(TextId id)

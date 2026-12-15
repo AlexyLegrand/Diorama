@@ -1,0 +1,406 @@
+{
+  "schema_version": 1,
+  "level": "levels/world_2/level_2.txt",
+  "status": "SOLVED",
+  "error": null,
+  "plates": 0,
+  "toggles": 0,
+  "enemies": 0,
+  "petals": {
+    "total": 12,
+    "reachable": 12,
+    "unreachable": []
+  },
+  "size": [
+    8,
+    2,
+    7
+  ],
+  "start": [
+    1,
+    1,
+    6
+  ],
+  "limits": {
+    "max_states": 1000000,
+    "max_seconds": 0.0
+  },
+  "goal_exists": true,
+  "goal_reachable": true,
+  "goal": [
+    7,
+    1,
+    0
+  ],
+  "optimal_cost": 8,
+  "solution": [
+    {
+      "action": "SLIDE",
+      "direction": "NORTH",
+      "from": [
+        1,
+        1,
+        6
+      ],
+      "to": [
+        1,
+        1,
+        1
+      ],
+      "lotus_gained": [],
+      "pressed": false
+    },
+    {
+      "action": "SLIDE",
+      "direction": "EAST",
+      "from": [
+        1,
+        1,
+        1
+      ],
+      "to": [
+        3,
+        1,
+        1
+      ],
+      "lotus_gained": [],
+      "pressed": false
+    },
+    {
+      "action": "WALK",
+      "direction": "SOUTH",
+      "from": [
+        3,
+        1,
+        1
+      ],
+      "to": [
+        3,
+        1,
+        2
+      ],
+      "lotus_gained": [
+        0
+      ],
+      "pressed": false
+    },
+    {
+      "action": "SLIDE",
+      "direction": "EAST",
+      "from": [
+        3,
+        1,
+        2
+      ],
+      "to": [
+        5,
+        1,
+        2
+      ],
+      "lotus_gained": [
+        1
+      ],
+      "pressed": false
+    },
+    {
+      "action": "WALK",
+      "direction": "NORTH",
+      "from": [
+        5,
+        1,
+        2
+      ],
+      "to": [
+        5,
+        1,
+        1
+      ],
+      "lotus_gained": [],
+      "pressed": false
+    },
+    {
+      "action": "WALK",
+      "direction": "EAST",
+      "from": [
+        5,
+        1,
+        1
+      ],
+      "to": [
+        6,
+        1,
+        1
+      ],
+      "lotus_gained": [],
+      "pressed": false
+    },
+    {
+      "action": "WALK",
+      "direction": "EAST",
+      "from": [
+        6,
+        1,
+        1
+      ],
+      "to": [
+        7,
+        1,
+        1
+      ],
+      "lotus_gained": [],
+      "pressed": false
+    },
+    {
+      "action": "WALK",
+      "direction": "NORTH",
+      "from": [
+        7,
+        1,
+        1
+      ],
+      "to": [
+        7,
+        1,
+        0
+      ],
+      "lotus_gained": [],
+      "pressed": false
+    }
+  ],
+  "search": {
+    "complete": true,
+    "limit": "none",
+    "states_visited": 14,
+    "states_expanded": 13,
+    "transitions_examined": 52,
+    "transitions_valid": 31,
+    "time_ms": 0.13
+  },
+  "lotus": [
+    {
+      "index": 0,
+      "pos": [
+        3,
+        1,
+        2
+      ],
+      "reachable": true,
+      "cost": 3,
+      "on_solution": true,
+      "win_cost": 8
+    },
+    {
+      "index": 1,
+      "pos": [
+        5,
+        1,
+        2
+      ],
+      "reachable": true,
+      "cost": 4,
+      "on_solution": true,
+      "win_cost": 8
+    },
+    {
+      "index": 2,
+      "pos": [
+        5,
+        1,
+        5
+      ],
+      "reachable": true,
+      "cost": 5,
+      "on_solution": false,
+      "win_cost": 9
+    }
+  ],
+  "collect_all": {
+    "status": "SOLVED",
+    "limit": "none",
+    "states_visited": 34,
+    "cost": 9,
+    "solution": [
+      {
+        "action": "SLIDE",
+        "direction": "NORTH",
+        "from": [
+          1,
+          1,
+          6
+        ],
+        "to": [
+          1,
+          1,
+          1
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "SLIDE",
+        "direction": "EAST",
+        "from": [
+          1,
+          1,
+          1
+        ],
+        "to": [
+          3,
+          1,
+          1
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "SOUTH",
+        "from": [
+          3,
+          1,
+          1
+        ],
+        "to": [
+          3,
+          1,
+          2
+        ],
+        "lotus_gained": [
+          0
+        ],
+        "pressed": false
+      },
+      {
+        "action": "SLIDE",
+        "direction": "EAST",
+        "from": [
+          3,
+          1,
+          2
+        ],
+        "to": [
+          5,
+          1,
+          2
+        ],
+        "lotus_gained": [
+          1
+        ],
+        "pressed": false
+      },
+      {
+        "action": "SLIDE",
+        "direction": "SOUTH",
+        "from": [
+          5,
+          1,
+          2
+        ],
+        "to": [
+          5,
+          1,
+          5
+        ],
+        "lotus_gained": [
+          2
+        ],
+        "pressed": false
+      },
+      {
+        "action": "SLIDE",
+        "direction": "NORTH",
+        "from": [
+          5,
+          1,
+          5
+        ],
+        "to": [
+          5,
+          1,
+          1
+        ],
+        "lotus_gained": [
+          1
+        ],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "EAST",
+        "from": [
+          5,
+          1,
+          1
+        ],
+        "to": [
+          6,
+          1,
+          1
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "EAST",
+        "from": [
+          6,
+          1,
+          1
+        ],
+        "to": [
+          7,
+          1,
+          1
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      },
+      {
+        "action": "WALK",
+        "direction": "NORTH",
+        "from": [
+          7,
+          1,
+          1
+        ],
+        "to": [
+          7,
+          1,
+          0
+        ],
+        "lotus_gained": [],
+        "pressed": false
+      }
+    ]
+  },
+  "deadlocks": {
+    "dead_states": 0,
+    "dead_without_moves": 0,
+    "dead_entries": 0,
+    "one_way_states": 0,
+    "example": []
+  },
+  "entrances": [],
+  "portals": [],
+  "warnings": [],
+  "measures": {
+    "note": "measures of this level, not a difficulty score",
+    "optimal_cost": 8,
+    "actions_by_kind": {
+      "SLIDE": 3,
+      "WALK": 5
+    },
+    "mechanics_used": [
+      "SLIDE"
+    ],
+    "pushes_in_solution": 0,
+    "cranks_in_solution": 0,
+    "states_visited": 14,
+    "average_branching_factor": 2.385,
+    "dead_state_fraction": 0.0,
+    "lotus_reachable": 3,
+    "lotus_total": 3,
+    "lotus_on_optimal_solution": 2
+  }
+}

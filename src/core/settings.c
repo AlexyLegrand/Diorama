@@ -5,13 +5,16 @@
 
 const char *glfwGetKeyName(int key, int scancode);
 
-#define SETTINGS_VERSION 6
+#define SETTINGS_VERSION 7
+#define SETTINGS_VERSION_NO_VIEW_KEY 6
+#define LEGACY_ACTION_COUNT 5 /* actions before the camera view key */
 #define SETTINGS_VERSION_NO_SHAKE 5
 #define SETTINGS_VERSION_NO_LANGUAGE 4
 #define SETTINGS_VERSION_ONE_VOLUME 3
 #define SETTINGS_VERSION_NO_MOUSE 2
 
 static const char *SETTINGS_PATH = "settings.dat";
+static bool _ephemeral;
 static const float DEFAULT_VOLUME = 0.8f;
 static const int DEFAULT_KEYS[ACTION_COUNT] = {
     [ACTION_UP] = KEY_W,
@@ -19,6 +22,7 @@ static const int DEFAULT_KEYS[ACTION_COUNT] = {
     [ACTION_LEFT] = KEY_A,
     [ACTION_RIGHT] = KEY_D,
     [ACTION_RESTART] = KEY_R,
+    [ACTION_CAMERA_VIEW] = KEY_C,
 };
 static const TextId ACTION_NAMES[ACTION_COUNT] = {
     [ACTION_UP] = TXT_ACTION_UP,
@@ -26,6 +30,7 @@ static const TextId ACTION_NAMES[ACTION_COUNT] = {
     [ACTION_LEFT] = TXT_ACTION_LEFT,
     [ACTION_RIGHT] = TXT_ACTION_RIGHT,
     [ACTION_RESTART] = TXT_ACTION_RESTART,
+    [ACTION_CAMERA_VIEW] = TXT_ACTION_VIEW,
 };
 static const int KEY_CODE_MAX = 512;
 
@@ -40,13 +45,25 @@ typedef struct {
     bool camera_shake;
 } Settings;
 
+/* Layout of settings.dat before the camera view key (version 6). */
+typedef struct {
+    int version;
+    float volumes[VOLUME_COUNT];
+    bool fullscreen;
+    bool show_fps;
+    int keys[LEGACY_ACTION_COUNT];
+    bool mouse;
+    int language;
+    bool camera_shake;
+} SettingsNoViewKey;
+
 /* Layout of settings.dat before the camera shake option (version 5). */
 typedef struct {
     int version;
     float volumes[VOLUME_COUNT];
     bool fullscreen;
     bool show_fps;
-    int keys[ACTION_COUNT];
+    int keys[LEGACY_ACTION_COUNT];
     bool mouse;
     int language;
 } SettingsNoShake;
@@ -56,7 +73,7 @@ typedef struct {
     float volumes[VOLUME_COUNT];
     bool fullscreen;
     bool show_fps;
-    int keys[ACTION_COUNT];
+    int keys[LEGACY_ACTION_COUNT];
     bool mouse;
 } SettingsNoLanguage;
 
@@ -65,7 +82,7 @@ typedef struct {
     float volume;
     bool fullscreen;
     bool show_fps;
-    int keys[ACTION_COUNT];
+    int keys[LEGACY_ACTION_COUNT];
     bool mouse;
 } SettingsOneVolume;
 
@@ -75,7 +92,7 @@ typedef struct {
     float volume;
     bool fullscreen;
     bool show_fps;
-    int keys[ACTION_COUNT];
+    int keys[LEGACY_ACTION_COUNT];
 } SettingsNoMouse;
 
 static Settings _settings;
@@ -112,51 +129,79 @@ static bool is_valid(const Settings *s)
     return true;
 }
 
+/* Reads any older layout into the version 6 one (missing options get their defaults). */
+static bool read_legacy(const unsigned char *data, int size, SettingsNoViewKey *v6)
+{
+    int version = size >= (int)sizeof(int) ? *(const int *)data : 0;
+
+    memset(v6, 0, sizeof(*v6));
+    v6->version = SETTINGS_VERSION_NO_VIEW_KEY;
+    for (int i = 0; i < VOLUME_COUNT; i++) {
+        v6->volumes[i] = DEFAULT_VOLUME;
+    }
+    memcpy(v6->keys, DEFAULT_KEYS, sizeof(v6->keys));
+    v6->mouse = true;
+    v6->language = LANG_FR;
+    v6->camera_shake = true;
+    if (version == SETTINGS_VERSION_NO_MOUSE && size == (int)sizeof(SettingsNoMouse)) {
+        const SettingsNoMouse *old = (const SettingsNoMouse *)data;
+        for (int i = 0; i < VOLUME_COUNT; i++) {
+            v6->volumes[i] = old->volume;
+        }
+        v6->fullscreen = old->fullscreen;
+        v6->show_fps = old->show_fps;
+        memcpy(v6->keys, old->keys, sizeof(v6->keys));
+    } else if (version == SETTINGS_VERSION_ONE_VOLUME && size == (int)sizeof(SettingsOneVolume)) {
+        const SettingsOneVolume *old = (const SettingsOneVolume *)data;
+        for (int i = 0; i < VOLUME_COUNT; i++) {
+            v6->volumes[i] = old->volume;
+        }
+        v6->fullscreen = old->fullscreen;
+        v6->show_fps = old->show_fps;
+        memcpy(v6->keys, old->keys, sizeof(v6->keys));
+        v6->mouse = old->mouse;
+    } else if (version == SETTINGS_VERSION_NO_LANGUAGE && size == (int)sizeof(SettingsNoLanguage)) {
+        memcpy(v6, data, sizeof(SettingsNoLanguage)); /* prefix of the v6 layout */
+    } else if (version == SETTINGS_VERSION_NO_SHAKE && size == (int)sizeof(SettingsNoShake)) {
+        memcpy(v6, data, sizeof(SettingsNoShake));
+    } else if (version == SETTINGS_VERSION_NO_VIEW_KEY && size == (int)sizeof(SettingsNoViewKey)) {
+        memcpy(v6, data, sizeof(SettingsNoViewKey));
+    } else {
+        return false;
+    }
+    v6->version = SETTINGS_VERSION_NO_VIEW_KEY;
+    return true;
+}
+
+static Settings from_v6(const SettingsNoViewKey *old)
+{
+    Settings s = _settings;
+
+    memcpy(s.volumes, old->volumes, sizeof(s.volumes));
+    s.fullscreen = old->fullscreen;
+    s.show_fps = old->show_fps;
+    memcpy(s.keys, DEFAULT_KEYS, sizeof(s.keys));
+    memcpy(s.keys, old->keys, sizeof(old->keys));
+    s.mouse = old->mouse;
+    s.language = old->language;
+    s.camera_shake = old->camera_shake;
+    return s;
+}
+
 void settings_load(void)
 {
     int size = 0;
-    unsigned char *data = FileExists(SETTINGS_PATH) ? LoadFileData(SETTINGS_PATH, &size) : NULL;
+    unsigned char *data = !_ephemeral && FileExists(SETTINGS_PATH) ? LoadFileData(SETTINGS_PATH, &size) : NULL;
+    SettingsNoViewKey v6;
 
     reset_defaults();
-    bool no_mouse = data != NULL && size == (int)sizeof(SettingsNoMouse)
-        && ((const SettingsNoMouse *)data)->version == SETTINGS_VERSION_NO_MOUSE;
-    bool one_volume = data != NULL && size == (int)sizeof(SettingsOneVolume)
-        && ((const SettingsOneVolume *)data)->version == SETTINGS_VERSION_ONE_VOLUME;
-    if (no_mouse || one_volume) {
-        const SettingsNoMouse *old = (const SettingsNoMouse *)data;
-        Settings migrated = _settings;
-        for (int i = 0; i < VOLUME_COUNT; i++) {
-            migrated.volumes[i] = old->volume;
-        }
-        migrated.fullscreen = old->fullscreen;
-        migrated.show_fps = old->show_fps;
-        memcpy(migrated.keys, old->keys, sizeof(migrated.keys));
-        if (one_volume) {
-            migrated.mouse = ((const SettingsOneVolume *)data)->mouse;
-        }
-        if (is_valid(&migrated)) {
-            _settings = migrated;
-        }
-    } else if (data != NULL && size == (int)sizeof(SettingsNoLanguage)
-               && ((const SettingsNoLanguage *)data)->version == SETTINGS_VERSION_NO_LANGUAGE) {
-        Settings migrated = _settings;
-        memcpy(&migrated, data, sizeof(SettingsNoLanguage));
-        migrated.version = SETTINGS_VERSION;
-        migrated.language = LANG_FR;
-        if (is_valid(&migrated)) {
-            _settings = migrated;
-        }
-    } else if (data != NULL && size == (int)sizeof(SettingsNoShake)
-               && ((const SettingsNoShake *)data)->version == SETTINGS_VERSION_NO_SHAKE) {
-        Settings migrated = _settings;
-        memcpy(&migrated, data, sizeof(SettingsNoShake));
-        migrated.version = SETTINGS_VERSION;
-        migrated.camera_shake = true;
-        if (is_valid(&migrated)) {
-            _settings = migrated;
-        }
-    } else if (data != NULL && size == (int)sizeof(Settings) && is_valid((const Settings *)data)) {
+    if (data != NULL && size == (int)sizeof(Settings) && is_valid((const Settings *)data)) {
         memcpy(&_settings, data, sizeof(Settings));
+    } else if (data != NULL && read_legacy(data, size, &v6)) {
+        Settings migrated = from_v6(&v6);
+        if (is_valid(&migrated)) {
+            _settings = migrated;
+        }
     } else if (data != NULL) {
         TraceLog(LOG_WARNING, "SETTINGS: %s is invalid, using defaults", SETTINGS_PATH);
     }
@@ -166,8 +211,21 @@ void settings_load(void)
     }
 }
 
+void settings_set_ephemeral(bool on)
+{
+    _ephemeral = on;
+}
+
+bool settings_is_ephemeral(void)
+{
+    return _ephemeral;
+}
+
 void settings_save(void)
 {
+    if (_ephemeral) {
+        return;
+    }
     if (!SaveFileData(SETTINGS_PATH, &_settings, sizeof(Settings))) {
         TraceLog(LOG_WARNING, "SETTINGS: could not save %s", SETTINGS_PATH);
     }

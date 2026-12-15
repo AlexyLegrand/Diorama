@@ -2,6 +2,7 @@
 #include "render/lighting.h"
 #include "raymath.h"
 #include "rlgl.h"
+#include <math.h>
 
 static const int SHADOW_SIZE = 2048;
 static const float LIGHT_DISTANCE = 30.0f;
@@ -58,7 +59,11 @@ void shadow_begin(Vector3 center, float radius)
     lighting_set_depth_only(true);
     BeginTextureMode(shadow_map);
     ClearBackground(WHITE);
+    /* Default clip planes (0.05..4000) make the normalized-depth bias worth metres; fit them to the scene. */
+    double near_plane = fmax(0.1, LIGHT_DISTANCE - radius * RADIUS_MARGIN * 1.5f);
+    rlSetClipPlanes(near_plane, LIGHT_DISTANCE + radius * RADIUS_MARGIN * 1.5f);
     BeginMode3D(light);
+    rlSetClipPlanes(RL_CULL_DISTANCE_NEAR, RL_CULL_DISTANCE_FAR);
     light_vp = MatrixMultiply(rlGetMatrixModelview(), rlGetMatrixProjection());
 }
 

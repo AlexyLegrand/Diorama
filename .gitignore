@@ -4,6 +4,9 @@
 /test_movement.exe
 /obj/
 /test_movement
+/test_solver
+/tools/level_solver/diorama_solve
+/tools/level_solver/diorama_solve.exe
 
 # User settings (written at runtime)
 /settings.dat

@@ -5,6 +5,8 @@
 #include "core/settings.h"
 #include "world/movement.h"
 #include "world/platform.h"
+#include "entities/burr.h"
+#include "world/solver.h"
 #include "game/world.h"
 #include "core/progress.h"
 #include "core/i18n.h"
@@ -12,6 +14,7 @@
 #include <stdlib.h>
 #include <stdint.h>
 #include <math.h>
+#include <stddef.h>
 
 typedef struct {
     int x;
@@ -145,7 +148,7 @@ static void test_world_map(void)
 {
     Level map;
     assert(level_load(&map, "levels/world_1/map.txt"));
-    assert(map.entrance_count == 4);
+    assert(map.entrance_count == 6);
     Pos start = { map.start_x, map.start_y, map.start_z };
     Pos end = walk(&map, start, "W");
     GridPos first = map.entrances[0];
@@ -319,175 +322,105 @@ static void test_progress_counters(void)
     assert(!progress_is_new(&progress));
 }
 
-#define SOLVER_MAX_CRATES 8
-#define SOLVER_MAX_STATES (1 << 17)
-#define SOLVER_TABLE (1 << 19)
-
-typedef struct {
-    int x;
-    int y;
-    int z;
-    int rotations;
-    int crate_count;
-    GridPos crates[SOLVER_MAX_CRATES];
-} SolverState;
-
-typedef struct {
-    bool reached[LEVEL_MAX_HEIGHT][LEVEL_MAX_WIDTH][LEVEL_MAX_DEPTH];
-    bool star_reached;
-    int states;
-} SolverResult;
-
-static int compare_cells(const void *a, const void *b)
+static bool level_has(const Level *level, BlockType type)
 {
-    const GridPos *p = a;
-    const GridPos *q = b;
-    return (p->y - q->y) * 10000 + (p->x - q->x) * 100 + (p->z - q->z);
-}
-
-static uint64_t state_hash(const SolverState *s)
-{
-    uint64_t h = 1469598103934665603ull;
-    int values[4 + 3 * SOLVER_MAX_CRATES];
-    int n = 0;
-
-    values[n++] = s->x;
-    values[n++] = s->y;
-    values[n++] = s->z;
-    values[n++] = s->rotations % 4;
-    for (int i = 0; i < s->crate_count; i++) {
-        values[n++] = s->crates[i].x;
-        values[n++] = s->crates[i].y;
-        values[n++] = s->crates[i].z;
-    }
-    for (int i = 0; i < n; i++) {
-        h = (h ^ (uint64_t)(values[i] + 1)) * 1099511628211ull;
-    }
-    return h | 1u;
-}
-
-static bool remember(uint64_t *table, uint64_t hash)
-{
-    size_t slot = (size_t)(hash % SOLVER_TABLE);
-
-    while (table[slot] != 0) {
-        if (table[slot] == hash) {
-            return false;
-        }
-        slot = (slot + 1) % SOLVER_TABLE;
-    }
-    table[slot] = hash;
-    return true;
-}
-
-static void collect_crates(const Level *level, SolverState *s)
-{
-    s->crate_count = 0;
     for (int y = 0; y < level->height; y++) {
         for (int x = 0; x < level->width; x++) {
             for (int z = 0; z < level->depth; z++) {
-                if (level->cells[y][x][z].type == BLOCK_CRATE) {
-                    assert(s->crate_count < SOLVER_MAX_CRATES);
-                    s->crates[s->crate_count++] = (GridPos){ x, y, z };
+                if (level->cells[y][x][z].type == type) {
+                    return true;
                 }
             }
         }
     }
-    qsort(s->crates, (size_t)s->crate_count, sizeof(GridPos), compare_cells);
+    return false;
 }
 
-static void build_level(const Level *base, const SolverState *s, Level *level)
+static void test_challenges(void)
 {
-    PlatformMove move;
+    WorldInfo fixture = { .dir = "../tests/levels/chal" };
+    WorldInfo bad = { .dir = "../tests/levels/chal_bad" };
+    WorldInfo worlds[WORLD_MAX];
+    Challenge c[LEVEL_MAX_ENTRANCES];
+    RunStats run = { 3, 3, 0, 4, 2, 59.0f };
 
-    *level = *base;
-    for (int i = 0; i < s->crate_count; i++) {
-        GridPos c = s->crates[i];
-        level->cells[c.y][c.x][c.z] = (Cell){ BLOCK_CRATE, DIR_NORTH };
+    assert(challenges_load(&fixture, c));
+    assert(c[0].type == CHALLENGE_PETALS && c[1].type == CHALLENGE_NOHIT && c[2].value == 4 && c[5].type == CHALLENGE_NONE);
+    for (int i = 0; i < 5; i++) {
+        assert(challenge_met(c[i], &run));
     }
-    GridPos away = { -10, -10, -10 };
-    for (int i = 0; i < s->rotations % 4; i++) {
-        platform_rotate(level, away, &move);
+    run = (RunStats){ 2, 3, 1, 5, 3, 60.0f };
+    for (int i = 0; i < 5; i++) {
+        assert(!challenge_met(c[i], &run));
     }
-}
+    assert(!challenges_load(&bad, c));
 
-static bool facing_crank_cell(const Level *level, int x, int y, int z, Direction dir)
-{
-    static const int DX[4] = { [DIR_NORTH] = 0, [DIR_EAST] = 1, [DIR_SOUTH] = 0, [DIR_WEST] = -1 };
-    static const int DZ[4] = { [DIR_NORTH] = -1, [DIR_EAST] = 0, [DIR_SOUTH] = 1, [DIR_WEST] = 0 };
-    int cx = x + DX[dir];
-    int cz = z + DZ[dir];
-
-    if (cx < 0 || cx >= level->width || cz < 0 || cz >= level->depth) {
-        return false;
-    }
-    Cell cell = level->cells[y][cx][cz];
-    return cell.type == BLOCK_CRANK && cell.dir == (Direction)((dir + 2) % 4);
-}
-
-static void solve(const Level *start, SolverResult *result)
-{
-    Level base = *start;
-    SolverState *queue = malloc(sizeof(SolverState) * SOLVER_MAX_STATES);
-    uint64_t *table = calloc(SOLVER_TABLE, sizeof(uint64_t));
-    SolverState first = { start->start_x, start->start_y, start->start_z, 0, 0, { { 0, 0, 0 } } };
-    int head = 0;
-    int tail = 0;
-
-    assert(queue != NULL && table != NULL);
-    memset(result, 0, sizeof(*result));
-    collect_crates(start, &first);
-    for (int i = 0; i < first.crate_count; i++) {
-        GridPos c = first.crates[i];
-        base.cells[c.y][c.x][c.z] = (Cell){ BLOCK_EMPTY, DIR_NORTH };
-    }
-    remember(table, state_hash(&first));
-    queue[tail++] = first;
-    while (head < tail) {
-        SolverState s = queue[head++];
-        Level level;
-        build_level(&base, &s, &level);
-        result->reached[s.y][s.x][s.z] = true;
-        result->star_reached |= level.cells[s.y][s.x][s.z].type == BLOCK_STAR;
-        for (int d = 0; d < 4; d++) {
-            Level next = level;
-            SolverState n = s;
-            MovePath path;
-            if (movement_plan(&next, s.x, s.y, s.z, (Direction)d, &path)) {
-                movement_apply(&next, &path);
-                if (path.slide) {
-                    /* Lotus are picked up mid-slide: every crossed cell counts as reached. */
-                    int dx = (path.end_x > s.x) - (path.end_x < s.x);
-                    int dz = (path.end_z > s.z) - (path.end_z < s.z);
-                    for (int x = s.x, z = s.z; x != path.end_x || z != path.end_z; ) {
-                        x += dx;
-                        z += dz;
-                        result->reached[s.y][x][z] = true;
-                    }
-                }
-                n.x = path.end_x;
-                n.y = path.end_y;
-                n.z = path.end_z;
-                collect_crates(&next, &n);
-            } else if (facing_crank_cell(&next, s.x, s.y, s.z, (Direction)d)) {
-                PlatformMove move;
-                GridPos player = { s.x, s.y, s.z };
-                if (!platform_rotate(&next, player, &move)) {
-                    continue;
-                }
-                n.rotations++;
-            } else {
+    /* real worlds: each line must fit its level */
+    int count = worlds_load(worlds, WORLD_MAX, "levels/worlds.txt");
+    for (int w = 0; w < count; w++) {
+        char path[WORLD_PATH_MAX];
+        assert(challenges_load(&worlds[w], c));
+        for (int i = 0; i < LEVEL_MAX_ENTRANCES; i++) {
+            if (c[i].type == CHALLENGE_NONE) {
                 continue;
             }
-            if (remember(table, state_hash(&n))) {
-                assert(tail < SOLVER_MAX_STATES);
-                queue[tail++] = n;
-            }
+            Level level;
+            world_level_path(&worlds[w], i, path, sizeof(path));
+            assert(level_load(&level, path));
+            assert(c[i].type != CHALLENGE_PETALS || level.petal_count > 0);
+            assert(c[i].type != CHALLENGE_NOHIT || level.enemy_count > 0);
+            assert(c[i].type != CHALLENGE_PUSHES || level_has(&level, BLOCK_CRATE));
+            assert(c[i].type != CHALLENGE_CRANKS || level_has(&level, BLOCK_CRANK));
         }
     }
-    result->states = tail;
-    free(queue);
-    free(table);
+}
+
+static void test_progress_v4(void)
+{
+    Progress p;
+
+    progress_reset(&p);
+    progress_set_petals(&p, 0, 0, 10);
+    progress_set_petals(&p, 0, 0, 4);  /* a worse run never lowers the best */
+    progress_set_petals(&p, 0, 1, 7);
+    assert(p.petals == 17 && p.petal_best[0][0] == 10);
+    progress_complete_challenge(&p, 0, 0);
+    assert(p.challenge[0][0] && !p.challenge[0][1]);
+}
+
+/* A version 3 image (the v4 struct minus its appended tail) loads with its progress intact. */
+static void test_progress_migrates_v3(void)
+{
+    Progress p;
+    size_t v3 = offsetof(Progress, challenge);
+
+    progress_reset(&p);
+    p.version = 3;
+    p.seeds = 2;
+    p.collectibles = 1;
+    p.completed[0][0] = true;
+    p.collected[0][0] = 1u;
+    progress_from_data(&p, (const unsigned char *)&p, 0);  /* an empty image is a new game */
+    assert(p.seeds == 0);
+    progress_reset(&p);
+    p.version = 3;
+    p.seeds = 2;
+    p.collectibles = 1;
+    p.completed[0][0] = true;
+    p.collected[0][0] = 1u;
+    Progress loaded;
+    progress_from_data(&loaded, (const unsigned char *)&p, (int)v3);
+    assert(loaded.version == 4 && loaded.seeds == 2 && loaded.collectibles == 1 && loaded.completed[0][0] && loaded.collected[0][0] == 1u);
+    assert(loaded.petals == 0 && !loaded.challenge[0][0]);
+}
+
+/* The solver is the game's own code (src/world/solver.c); its rule tests live in tests/test_solver.c. */
+static void solve(const Level *level, SolverResult *result)
+{
+    SolverOptions options = { 0, 0.0, false };
+
+    solver_run(level, &options, result);
+    assert(result->status != SOLVER_INVALID_LEVEL && result->status != SOLVER_INCOMPLETE);
 }
 
 static void check_level_solvable(const char *path)
@@ -497,10 +430,10 @@ static void check_level_solvable(const char *path)
 
     assert(level_load(&level, path));
     solve(&level, &result);
-    if (!result.star_reached) {
+    if (!result.goal_reachable) {
         fprintf(stderr, "%s: golden seed unreachable\n", path);
     }
-    assert(result.star_reached);
+    assert(result.goal_reachable);
     for (int i = 0; i < level.collectible_count; i++) {
         GridPos c = level.collectibles[i];
         if (!result.reached[c.y][c.x][c.z]) {
@@ -508,6 +441,7 @@ static void check_level_solvable(const char *path)
         }
         assert(result.reached[c.y][c.x][c.z]);
     }
+    solver_result_free(&result);
 }
 
 static void check_map_reachable(const char *path)
@@ -524,6 +458,7 @@ static void check_map_reachable(const char *path)
         }
         assert(result.reached[e.y][e.x][e.z]);
     }
+    solver_result_free(&result);
 }
 
 static void test_solver_rejects_impossible_level(void)
@@ -533,7 +468,8 @@ static void test_solver_rejects_impossible_level(void)
 
     assert(level_load(&level, "tests/levels/unsolvable.txt"));
     solve(&level, &result);
-    assert(!result.star_reached);
+    assert(!result.goal_reachable && result.status == SOLVER_UNSOLVABLE);
+    solver_result_free(&result);
 }
 
 static void test_every_level_is_solvable(void)
@@ -602,6 +538,91 @@ static void test_walk_collision(void)
     walk_units(&level, level.start_y, &pos, 0.0f, 1.0f, 3.0f, &result);
     assert(fabsf(pos.z - (4.5f - WALK_EDGE_RADIUS)) < 1e-3f && result.blocked[DIR_SOUTH]);
     assert(!result.blocked[DIR_NORTH] && !result.blocked[DIR_EAST]);
+}
+
+static void test_materials_and_edge_props(void)
+{
+    Level level;
+
+    assert(level_parse(&level, "SWK#\n\n@=!H", "materials"));
+    for (int x = 0; x < 4; x++) {
+        assert(level.cells[0][x][0].type == BLOCK_GROUND);
+        assert(level.material[0][x][0] == (x < 3 ? x + 1 : 0));
+    }
+    assert(level.decor_count == 3);
+    assert(level.decor[0].kind == VEG_FENCE && level.cells[1][1][0].type == BLOCK_EMPTY);
+    assert(level.decor[1].kind == VEG_SIGN && level.cells[1][2][0].type == BLOCK_PROP);
+    assert(level.decor[2].kind == VEG_PILLAR && level.cells[1][3][0].type == BLOCK_PROP);
+    assert(movement_can_stand(&level, 1, 1, 0));
+    assert(!movement_can_stand(&level, 2, 1, 0));
+    assert(!movement_can_stand(&level, 3, 1, 0));
+}
+
+/* Runs the Burrs for `seconds`; returns the OR of the events and the x range reached by the first Burr. */
+static int burr_run(const Level *level, float seconds, int *min_x, int *max_x)
+{
+    int events = 0;
+    int count;
+    const Burr *list = burrs_list(&count);
+
+    *min_x = 99;
+    *max_x = -1;
+    for (float t = 0.0f; t < seconds; t += 0.05f) {
+        events |= burrs_update(level, 0.05f, false);
+        for (int i = 0; i < count; i++) {
+            for (int j = i + 1; j < count; j++) {
+                assert(list[i].cell.x != list[j].cell.x || list[i].cell.z != list[j].cell.z);
+            }
+        }
+        *min_x = list[0].cell.x < *min_x ? list[0].cell.x : *min_x;
+        *max_x = list[0].cell.x > *max_x ? list[0].cell.x : *max_x;
+    }
+    return events;
+}
+
+static void test_burr(void)
+{
+    Level level;
+    int lo;
+    int hi;
+
+    assert(level_parse(&level, "####\n\n@X..", "edge"));  /* void edge at x=4 */
+    assert(level.enemy_count == 1 && level.cells[1][1][0].type == BLOCK_EMPTY);
+    burrs_reset(&level);
+    assert(burr_run(&level, 8.0f, &lo, &hi) & BURR_EVENT_TURN);
+    assert(lo == 0 && hi == 3);  /* the lane is the whole walkable row */
+
+    assert(level_parse(&level, "#####\n\n@X.#.", "wall"));
+    burrs_reset(&level);
+    burr_run(&level, 8.0f, &lo, &hi);
+    assert(hi == 2);
+
+    assert(level_parse(&level, "#####\n\n@X.c.", "crate"));
+    burrs_reset(&level);
+    burr_run(&level, 8.0f, &lo, &hi);
+    assert(hi == 2);
+
+    assert(level_parse(&level, "#####\n\n@XX..", "pair"));  /* never share a cell (checked every step) */
+    burrs_reset(&level);
+    burr_run(&level, 12.0f, &lo, &hi);
+
+    /* a pushed crate cannot enter a Burr cell; a fallen one knocks the Burr out */
+    assert(level_parse(&level, "#####\n\n@c.X.", "push"));
+    MovePath path;
+    assert(movement_plan(&level, 0, 1, 0, DIR_EAST, &path) && path.push);
+    level.crate_blocked[1][2][0] = true;
+    assert(!movement_plan(&level, 0, 1, 0, DIR_EAST, &path));
+    level.crate_blocked[1][2][0] = false;
+    burrs_reset(&level);
+    level.cells[1][3][0].type = BLOCK_CRATE;
+    assert(burrs_update(&level, 0.05f, true) == 0);
+    assert(burrs_update(&level, 0.05f, false) & BURR_EVENT_POOF);
+    assert(!burrs_hit((Vector3){ 3.0f, 1.0f, 0.0f }));
+
+    assert(level_parse(&level, "#####\n\n@.X..", "hit"));
+    burrs_reset(&level);
+    assert(burrs_hit((Vector3){ 2.5f, 1.0f, 0.0f }) && !burrs_hit((Vector3){ 2.7f, 1.0f, 0.0f}));
+    assert(!burrs_hit((Vector3){ 2.0f, 2.0f, 0.0f }));
 }
 
 static void test_walk_no_corner_cut(void)
@@ -711,6 +732,129 @@ static void test_walk_fuzz(void)
     for_each_level(test_walk_fuzz_level);
 }
 
+static void test_path_input(void)
+{
+    MovePath ladder = { .count = 2, .end_y = 3 };
+    MovePath stairs = { .count = 3, .end_y = 0 };
+    Vector2 north = { 0.0f, -1.0f };
+    Vector2 south = { 0.0f, 1.0f };
+    Vector2 east = { 1.0f, 0.0f };
+    Vector2 diagonal = { 0.707f, -0.707f };
+
+    ladder.points[0].facing = DIR_NORTH;
+    ladder.points[0].climbing = true;
+    stairs.points[0].facing = DIR_EAST;
+    assert(movement_path_input(&ladder, 1, north, 0) == 1);
+    assert(movement_path_input(&ladder, 1, south, 0) == -1);
+    assert(movement_path_input(&ladder, 1, east, 1) == 1);
+    assert(movement_path_input(&ladder, 1, east, -1) == -1);
+    assert(movement_path_input(&ladder, 1, east, 0) == 0);
+    assert(movement_path_input(&ladder, 1, (Vector2){0}, 1) == 0);
+    assert(movement_path_input(&ladder, 1, diagonal, 0) == 1);
+    assert(movement_path_input(&stairs, 1, east, 0) == 1);
+    assert(movement_path_input(&stairs, 1, (Vector2){ -1.0f, 0.0f }, 0) == -1);
+    assert(movement_path_input(&stairs, 1, north, 1) == -1);
+    assert(movement_path_input(&stairs, 1, south, -1) == 1);
+}
+
+static void check_controlled_level(const Level *level, int *ladders, int *stairs)
+{
+    for (int y = 1; y < level->height; y++) {
+        for (int x = 0; x < level->width; x++) {
+            for (int z = 0; z < level->depth; z++) {
+                for (int d = 0; d < 4; d++) {
+                    MovePath path;
+                    if (!standable(level, x, y, z) || !movement_plan(level, x, y, z, (Direction)d, &path)) {
+                        continue;
+                    }
+                    bool climbs = false;
+                    for (int i = 0; i < path.count; i++) {
+                        climbs = climbs || path.points[i].climbing;
+                    }
+                    bool controlled = movement_path_controlled(&path, y);
+                    assert(controlled == (!path.push && !path.slide && (climbs || path.end_y != y)));
+                    *ladders += controlled && climbs;
+                    *stairs += controlled && !climbs;
+                    for (int i = 0; i < path.count; i++) {
+                        assert(movement_path_auto(&path, i) == (controlled && climbs && !path.points[i].climbing));
+                    }
+                }
+            }
+        }
+    }
+}
+
+static void test_path_controlled(void)
+{
+    const char *files[] = { "tests/levels/mechanics_1.txt", "tests/levels/mechanics_2.txt" };
+    int ladders = 0;
+    int stairs = 0;
+
+    for (int i = 0; i < 2; i++) {
+        Level level;
+        assert(level_load(&level, files[i]));
+        check_controlled_level(&level, &ladders, &stairs);
+    }
+    assert(ladders > 0 && stairs > 0);
+}
+
+static float path_distance(Vector3 a, Vector3 b)
+{
+    return sqrtf((a.x - b.x) * (a.x - b.x) + (a.y - b.y) * (a.y - b.y) + (a.z - b.z) * (a.z - b.z));
+}
+
+static void check_seek(const MovePath *path, Vector3 origin)
+{
+    float length = movement_path_length(path, origin);
+    Vector3 end = { (float)path->end_x, (float)path->end_y, (float)path->end_z };
+    Vector3 position;
+    int segment;
+    float t;
+    float s = 0.0f;
+
+    assert(movement_path_seek(path, origin, &s, length + 1.0f, &position, &segment, &t) == PATH_AT_END);
+    assert(path_distance(position, end) < 1e-5f);
+    assert(movement_path_seek(path, origin, &s, -(length + 1.0f), &position, &segment, &t) == PATH_AT_START);
+    assert(path_distance(position, origin) < 1e-5f);
+
+    Vector3 last = origin;
+    for (int i = 0; i < 200; i++) {
+        float delta = ((float)(rand() % 601) - 300.0f) / 1000.0f;
+        PathSpot spot = movement_path_seek(path, origin, &s, delta, &position, &segment, &t);
+        assert((spot == PATH_INSIDE) == (s > 0.0f && s < length));
+        assert(segment >= 0 && segment < path->count && t >= 0.0f && t <= 1.0f);
+        assert(path_distance(position, last) <= fabsf(delta) + 1e-4f);
+        last = position;
+        float lo = fminf(origin.y, end.y) - 1e-4f;
+        float hi = fmaxf(origin.y, end.y) + 1e-4f;
+        assert(position.y >= lo && position.y <= hi);
+    }
+}
+
+static void test_path_seek_level(const Level *level)
+{
+    for (int y = 1; y < level->height; y++) {
+        for (int x = 0; x < level->width; x++) {
+            for (int z = 0; z < level->depth; z++) {
+                for (int d = 0; d < 4; d++) {
+                    MovePath path;
+                    if (!standable(level, x, y, z) || !movement_plan(level, x, y, z, (Direction)d, &path)
+                        || !movement_path_controlled(&path, y)) {
+                        continue;
+                    }
+                    check_seek(&path, (Vector3){ (float)x, (float)y, (float)z });
+                }
+            }
+        }
+    }
+}
+
+static void test_path_seek_ends(void)
+{
+    srand(777u);
+    for_each_level(test_path_seek_level);
+}
+
 static void test_key_rebind_swaps_conflict(void)
 {
     settings_reset_keys();
@@ -719,6 +863,17 @@ static void test_key_rebind_swaps_conflict(void)
     settings_set_key(ACTION_UP, down);
     assert(settings_key(ACTION_UP) == down);
     assert(settings_key(ACTION_DOWN) == old_up);
+    settings_reset_keys();
+}
+
+static void test_camera_view_key(void)
+{
+    settings_reset_keys();
+    assert(settings_key(ACTION_CAMERA_VIEW) == KEY_C);
+    int up = settings_key(ACTION_UP);
+    settings_set_key(ACTION_CAMERA_VIEW, up);
+    assert(settings_key(ACTION_CAMERA_VIEW) == up);
+    assert(settings_key(ACTION_UP) == KEY_C);
     settings_reset_keys();
 }
 
@@ -738,15 +893,24 @@ int main(void)
     test_level_size_limits();
     test_translations_are_complete();
     test_progress_counters();
+    test_progress_v4();
+    test_progress_migrates_v3();
+    test_challenges();
     test_solver_rejects_impossible_level();
     check_level_solvable("tests/levels/ice_solve.txt");
     test_every_level_is_solvable();
     test_key_rebind_swaps_conflict();
+    test_camera_view_key();
+    test_materials_and_edge_props();
+    test_burr();
     test_walk_collision();
     test_walk_no_corner_cut();
     test_walk_lane_assist();
     test_walk_graph_matches_grid();
     test_walk_fuzz();
+    test_path_input();
+    test_path_controlled();
+    test_path_seek_ends();
     printf("movement tests OK\n");
     return 0;
 }
