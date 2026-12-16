@@ -47,6 +47,10 @@ python3 tools/glb_info.py assets/rocket/rocket.glb
 
 Export one model per `.blend` scene, or name its objects explicitly, so actions from other characters are not mixed in.
 
+The stone, brick and wood blocks are generated, not hand-edited: change `tools/make_pass2_assets.py`, then run
+`PYTHONPATH=tools/.deps blender -b --python tools/make_pass2_assets.py -- materials` (`materials_w2` for world 2).
+Their side courses repeat with a period of exactly 1, so stacked blocks read as one wall: keep it that way.
+
 ### Optional: Blender connector (MCP)
 
 To let Claude edit a scene live in the Blender window:
