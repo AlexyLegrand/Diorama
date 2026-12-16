@@ -8,7 +8,7 @@
 
 /* Starts a little above the floor block bottom and a hair inside its sides, so no crack shows at the bevel. */
 static const float BASE_TOP = -0.42f;
-static const float BASE_HALF = 0.495f;
+static const float BASE_HALF = 0.5f; /* full cell: a narrower column leaves a see-through slit between neighbours */
 static const int SIDE_DX[4] = { 0, 1, 0, -1 };
 static const int SIDE_DZ[4] = { 1, 0, -1, 0 };
 

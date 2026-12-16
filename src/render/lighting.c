@@ -71,6 +71,14 @@ static const char *FRAGMENT_SHADER =
     "    if (any(lessThan(i, ivec3(0))) || any(greaterThanEqual(i, size))) return 0.0;\n"
     "    return texelFetch(occupancy, ivec2(i.x, i.y * size.z + i.z), 0).r;\n"
     "}\n"
+    "float earthAt(vec3 cell)\n"
+    "{\n"
+    "    ivec3 i = ivec3(floor(cell + 0.5));\n"
+    "    ivec3 size = ivec3(levelSize);\n"
+    "    if (i.y < 0) return 1.0;\n"
+    "    if (any(lessThan(i, ivec3(0))) || any(greaterThanEqual(i, size))) return 0.0;\n"
+    "    return texelFetch(occupancy, ivec2(i.x, i.y * size.z + i.z), 0).g;\n"
+    "}\n"
     "float falloff(float d) { return 1.0 - smoothstep(0.5, 1.15, d); }\n"
     "float ambientOcclusion(vec3 p, vec3 n)\n"
     "{\n"
@@ -122,7 +130,7 @@ static const char *FRAGMENT_SHADER =
     "    vec3 cell = floor(p - n * 0.25 + 0.5);\n"
     "    float above = 0.0;\n"
     "    float run = 1.0;\n"
-    "    for (int i = 1; i <= 4; i++) { run *= solidAt(cell + vec3(0.0, float(i), 0.0)); above += run; }\n"
+    "    for (int i = 1; i <= 4; i++) { run *= earthAt(cell + vec3(0.0, float(i), 0.0)); above += run; }\n"
     "    float local = p.y - cell.y;\n"
     "    float wave = (noise(vec2((p.x + p.z) * 1.1, above)) - 0.5) * 0.45;\n"
     "    float d = above + 0.5 - local + wave;\n"
@@ -166,16 +174,22 @@ static const char *FRAGMENT_SHADER =
     "    vec3 normal = normalize(fragNormal);\n"
     "    bool iceTop = gloss > 0.5 && normal.y > 0.6;\n"
     "    if (iceTop) normal = vec3(0.0, 1.0, 0.0);\n"
+    "    vec3 an = abs(normal);\n"
+    "    if ((detail > 0.5 || gloss > 0.5) && max(an.x, max(an.y, an.z)) < 0.97) {\n"
+    "        /* seamless joints: a bevel with only one side open to the air shades like that flat face */\n"
+    "        vec3 own = floor(fragPosition - normal * 0.25 + 0.5);\n"
+    "        vec3 open = vec3(0.0);\n"
+    "        int count = 0;\n"
+    "        for (int k = 0; k < 3; k++) {\n"
+    "            if (an[k] < 0.3) continue;\n"
+    "            vec3 axis = vec3(0.0);\n"
+    "            axis[k] = sign(normal[k]);\n"
+    "            if (solidAt(own + axis) < 0.5) { open = axis; count++; }\n"
+    "        }\n"
+    "        if (count == 1) normal = open;\n"
+    "    }\n"
     "    bool cliffSide = (detail > 1.5 || (gloss > 0.5 && strataOn > 0.5)) && normal.y < 0.5;\n"
     "    if (cliffSide) normal = abs(normal.x) > abs(normal.z) ? vec3(sign(normal.x), 0.0, 0.0) : vec3(0.0, 0.0, sign(normal.z));\n"
-    "    if (detail > 0.5 && normal.y > 0.3 && normal.y < 0.97) {\n"
-    "        /* seamless tops: a bevel facing a solid neighbor with air above is flat, so no groove between tiles */\n"
-    "        vec3 own = floor(fragPosition - normal * 0.25 + 0.5);\n"
-    "        if (fragPosition.y - own.y > 0.2) {\n"
-    "            vec3 side = abs(normal.x) > abs(normal.z) ? vec3(sign(normal.x), 0.0, 0.0) : vec3(0.0, 0.0, sign(normal.z));\n"
-    "            if (solidAt(own + side) > 0.5 && solidAt(own + side + vec3(0.0, 1.0, 0.0)) < 0.5) normal = vec3(0.0, 1.0, 0.0);\n"
-    "        }\n"
-    "    }\n"
     "    vec3 to_view = normalize(viewPos - fragPosition);\n"
     "    vec3 albedo = surfaceDetail(base.rgb, fragPosition, normal);\n"
     "    if (iceTop) {\n"
@@ -372,6 +386,12 @@ static bool occludes(BlockType type)
            || type == BLOCK_TOGGLE;
 }
 
+/* Earth gives the cliff strata their depth; a stone, brick or wood block on top does not. */
+static bool is_earth(BlockType type, unsigned char material)
+{
+    return (type == BLOCK_GROUND && material == 0) || type == BLOCK_ICE;
+}
+
 static void resize_occupancy(int width, int height)
 {
     if (IsTextureValid(occupancy) && occupancy_width == width && occupancy_height == height) {
@@ -401,7 +421,9 @@ void lighting_set_level(const Level *level)
         for (int z = 0; z < level->depth; z++) {
             for (int x = 0; x < width; x++) {
                 int i = ((y * level->depth + z) * width + x) * 4;
-                occupancy_pixels[i] = occludes(level->cells[y][x][z].type) ? 255 : 0;
+                BlockType type = level->cells[y][x][z].type;
+                occupancy_pixels[i] = occludes(type) ? 255 : 0;
+                occupancy_pixels[i + 1] = is_earth(type, level->material[y][x][z]) ? 255 : 0;
             }
         }
     }

@@ -63,6 +63,7 @@
 #define LADDER_HOP        0.15f
 #define CRATE_BOUNCE_TIME 0.3f
 #define CRATE_BOUNCE_SQUASH 0.15f
+#define STAIR_STEP_HEIGHT 0.25f /* stairs.glb has 4 treads per level */
 
 static const char *ANIM_NAMES[ANIM_COUNT] = {
     [ANIM_IDLE]    = "Idle",
@@ -1127,7 +1128,10 @@ static void draw_body(const Player *player, bool with_shadow)
     bool blink = player->invulnerable > 0.0f && ((int)(player->invulnerable * HURT_BLINK_HZ * 2.0f) & 1);
     Vector3 shadow_position;
     shadow_position.x = position.x;
-    shadow_position.y = position.y + 0.01f;
+    /* Between two levels (stairs), lift the shadow onto the tread under Sprout instead of inside the step. */
+    float level_y = floorf(player->position.y);
+    float rise = player->position.y - level_y;
+    shadow_position.y = level_y + ceilf(rise / STAIR_STEP_HEIGHT - 0.01f) * STAIR_STEP_HEIGHT - 0.5f + 0.01f;
     shadow_position.z = position.z;
     Color shadow_color = Fade(BLACK, 0.3f);
     if (with_shadow) {

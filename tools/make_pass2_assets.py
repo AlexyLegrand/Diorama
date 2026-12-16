@@ -124,16 +124,19 @@ def recolor_faces(o, test, m):
 
 
 # ---------------------------------------------------------------- blocks
-def slab_top(layout, mats, z0=0.92, gap=0.022):
-    """Top slabs touching the outer edges, with joints inside only. layout: (x0, x1, y0, y1, mat_index)."""
+def slab_top(layout, mats, z0=0.98, gap=0.022, inset=0.485):
+    """Thin top plate inside the side courses (never on the sides, so stacked blocks tile),
+    joints inside only. layout: (x0, x1, y0, y1, mat_index), outer edges at +-0.5 are pulled in to INSET."""
     for x0, x1, y0, y1, mi in layout:
         g = gap / 2
-        box(x0 + (g if x0 > -0.5 else 0), x1 - (g if x1 < 0.5 else 0),
-            y0 + (g if y0 > -0.5 else 0), y1 - (g if y1 < 0.5 else 0), z0, 1.0, mats[mi])
+        box(x0 + g if x0 > -0.5 else -inset, x1 - g if x1 < 0.5 else inset,
+            y0 + g if y0 > -0.5 else -inset, y1 - g if y1 < 0.5 else inset, z0, 1.0, mats[mi])
 
 
-def side_courses(rows, splits, m_stone, inset=0.485, z_top=0.92, gap=0.02, bevel=0.012):
-    """Stones on the 4 sides, from INSET to 0.5. rows: z boundaries. splits: per row, cut positions along the side."""
+def side_courses(rows, splits, m_stone, inset=0.485, gap=0.02, bevel=0.012):
+    """Stones on the 4 sides, from INSET to 0.5. rows: z boundaries from 0 to 1. splits: per row, cut positions.
+    Each course has its joint below it (block base included) and reaches its top boundary, so the pattern
+    repeats with period 1 and a stack of blocks reads as one wall: keep len(rows) - 1 a multiple of len(splits)."""
     for side in range(4):
         for r in range(len(rows) - 1):
             cuts = [-0.5] + [c if side % 2 == 0 else -c for c in splits[(r + side) % len(splits)]] + [0.5]
@@ -141,8 +144,8 @@ def side_courses(rows, splits, m_stone, inset=0.485, z_top=0.92, gap=0.02, bevel
             for a, b in zip(cuts, cuts[1:]):
                 a2 = a + (gap / 2 if a > -0.5 else 0)
                 b2 = b - (gap / 2 if b < 0.5 else 0)
-                z0 = rows[r] + (gap / 2 if r > 0 else 0)
-                z1 = rows[r + 1] - gap / 2
+                z0 = rows[r] + gap
+                z1 = rows[r + 1]
                 s = 1 if side < 2 else -1
                 if side % 2 == 0:
                     box(a2, b2, s * inset, s * 0.5, z0, z1, m_stone, bevel) if s > 0 else \
@@ -158,13 +161,13 @@ STONE_TOP = [(-0.5, -0.08, 0.14, 0.5, 0), (-0.08, 0.5, 0.14, 0.5, 1), (-0.5, 0.2
 
 
 def block_stone(name, stone, joint, top_mats, moss=None):
-    box(-0.485, 0.485, -0.485, 0.485, 0.0, 0.95, joint)
+    box(-0.485, 0.485, -0.485, 0.485, 0.0, 0.98, joint)
     slab_top(STONE_TOP, top_mats)
-    side_courses([0.0, 0.3, 0.62, 0.92], [[-0.1], [-0.3, 0.2], [0.15]], stone, bevel=0.0)
+    side_courses([0.0, 1 / 3, 2 / 3, 1.0], [[-0.1], [-0.3, 0.2], [0.15]], stone, bevel=0.0)
     o = finish(name)
     if moss:  # moss drips on the upper course, a few faces only
         rnd = random.Random(3)
-        sel = {p.index for p in o.data.polygons if p.center.z > 0.7 and abs(p.normal.z) < 0.2 and rnd.random() < 0.18}
+        sel = {p.index for p in o.data.polygons if 0.7 < p.center.z < 0.97 and abs(p.normal.z) < 0.2 and rnd.random() < 0.18}
         recolor_faces(o, lambda c, n: False, moss)
         mi = [x.name for x in o.data.materials].index(moss.name)
         for i in sel:
@@ -173,36 +176,41 @@ def block_stone(name, stone, joint, top_mats, moss=None):
 
 
 def block_wood(name, log, log_end, core, top_mats=None, snow=None):
-    box(-0.36, 0.36, -0.36, 0.36, 0.0, 0.92, core)
-    for i, z in enumerate((0.155, 0.46, 0.765)):
+    # 4 log rows of 0.25 (even count keeps the cabin alternation going across stacked blocks)
+    r, c = 0.125, 0.375
+    box(-c, c, -c, c, 0.0, 0.98, core)
+    for i in range(4):
+        z = r + i * 0.25
         for s in (-1, 1):
             # cabin corners: each row has a full-length pair (round ends at the corners) and a short pair between
-            full, short = 1.0, 0.71
+            full, short = 1.0, 2 * c
             if i % 2 == 0:
-                cyl((0, s * 0.35, z), 0.15, full, log, 10, rot=(0, math.pi / 2, 0))
-                cyl((s * 0.35, 0, z), 0.15, short, log, 10, rot=(math.pi / 2, 0, 0))
+                cyl((0, s * c, z), r, full, log, 10, rot=(0, math.pi / 2, 0))
+                cyl((s * c, 0, z), r, short, log, 10, rot=(math.pi / 2, 0, 0))
             else:
-                cyl((s * 0.35, 0, z), 0.15, full, log, 10, rot=(math.pi / 2, 0, 0))
-                cyl((0, s * 0.35, z), 0.15, short, log, 10, rot=(0, math.pi / 2, 0))
+                cyl((s * c, 0, z), r, full, log, 10, rot=(math.pi / 2, 0, 0))
+                cyl((0, s * c, z), r, short, log, 10, rot=(0, math.pi / 2, 0))
+    # thin full-width top plate; its side edges get the core color below so they read as a joint, not a band
     if snow:
-        box(-0.5, 0.5, -0.5, 0.5, 0.9, 1.0, snow)
+        box(-0.5, 0.5, -0.5, 0.5, 0.98, 1.0, snow)
     else:
         n = 5
         w = 1.0 / n
         for i in range(n):
             y0 = -0.5 + i * w + (0.008 if i > 0 else 0)
             y1 = -0.5 + (i + 1) * w - (0.008 if i < n - 1 else 0)
-            box(-0.5, 0.5, y0, y1, 0.9, 1.0, top_mats[i % 2])
+            box(-0.5, 0.5, y0, y1, 0.98, 1.0, top_mats[i % 2])
     o = finish(name)
     # round ends of the logs
-    recolor_faces(o, lambda c, n: abs(n.x) > 0.99 and abs(c.x) > 0.49 and c.z < 0.9 and abs(c.y) > 0.2
-                  or abs(n.y) > 0.99 and abs(c.y) > 0.49 and c.z < 0.9 and abs(c.x) > 0.2, log_end)
+    recolor_faces(o, lambda c, n: abs(n.x) > 0.99 and abs(c.x) > 0.49 and abs(c.y) > 0.2
+                  or abs(n.y) > 0.99 and abs(c.y) > 0.49 and abs(c.x) > 0.2, log_end)
+    recolor_faces(o, lambda c, n: c.z > 0.975 and abs(n.z) < 0.5, core)
     return o
 
 
 def block_brick(name, brick, mortar, top_brick=None):
-    box(-0.485, 0.485, -0.485, 0.485, 0.0, 0.95, mortar)
-    rows = [0.0, 0.23, 0.46, 0.69, 0.92]
+    box(-0.485, 0.485, -0.485, 0.485, 0.0, 0.98, mortar)
+    rows = [0.0, 0.25, 0.5, 0.75, 1.0]
     side_courses(rows, [[-0.17, 0.17], [-0.34, 0.0, 0.34]], brick, gap=0.03, bevel=0.0)
     tb = top_brick or brick
     layout = [(-0.5, 0.0, 0.25, 0.5, 0), (0.0, 0.5, 0.25, 0.5, 0), (-0.5, -0.25, 0.0, 0.25, 0),
